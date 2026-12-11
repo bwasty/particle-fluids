@@ -12,7 +12,7 @@ and a Steam Deck. The source will be published here together with the finished t
 
 ## three.js library
 
-Particle liquids for your own three.js `WebGPURenderer` scenes, MIT-licensed: see [`three/`](three/) for install and usage (release `three-v0.2.0`).
+Particle liquids for your own three.js `WebGPURenderer` scenes, MIT-licensed: see [`three/`](three/) for install and usage (release `three-v0.3.0`).
 
 ## 2012: this repository
 

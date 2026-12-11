@@ -1,4 +1,4 @@
-# particle-fluids for three.js ![version](https://img.shields.io/badge/version-0.2.0-blue.svg?style=flat) ![three.js](https://img.shields.io/badge/three.js-WebGPURenderer%20r187%2B-blue.svg?style=flat) ![WebGPU](https://img.shields.io/badge/WebGPU-only-lightgrey.svg?style=flat)
+# particle-fluids for three.js ![version](https://img.shields.io/badge/version-0.3.0-blue.svg?style=flat) ![three.js](https://img.shields.io/badge/three.js-WebGPURenderer%20r187%2B-blue.svg?style=flat) ![WebGPU](https://img.shields.io/badge/WebGPU-only-lightgrey.svg?style=flat)
 
 Real-time particle liquids for three.js `WebGPURenderer`: a position-based fluid simulated on the GPU,
 drawn into your own scene as a lit three.js mesh, with foam and caustics. Everything runs in TSL through
@@ -16,17 +16,17 @@ Releases are git tags on this repository ([changelog](https://github.com/bwasty/
 installs it directly:
 
 ```bash
-npm install three github:bwasty/particle-fluids#three-v0.2.0
+npm install three github:bwasty/particle-fluids#three-v0.3.0
 ```
 
-or in `package.json`: `"particle-fluids-three": "github:bwasty/particle-fluids#three-v0.2.0"`.
+or in `package.json`: `"particle-fluids-three": "github:bwasty/particle-fluids#three-v0.3.0"`.
 `three` (r187 or later) is a peer dependency. Without a bundler, use an import map:
 
 ```html
 <script type="importmap">{ "imports": {
   "three/webgpu": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
   "three/tsl": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js",
-  "particle-fluids-three": "https://cdn.jsdelivr.net/gh/bwasty/particle-fluids@three-v0.2.0/dist/index.js"
+  "particle-fluids-three": "https://cdn.jsdelivr.net/gh/bwasty/particle-fluids@three-v0.3.0/dist/index.js"
 } }</script>
 ```
 
@@ -48,7 +48,7 @@ const fluid = await FluidSimulation.create(renderer, { count: 32768, box: [2, 1.
 const water = new FluidSurface(renderer, fluid);      // a THREE.Mesh: add it to your scene
 const foam = new FluidFoam(fluid, water);
 const caustics = new FluidCaustics(renderer, fluid, [0.4, 0.8, 0.35]); // towards the light, tank space
-caustics.followLight(sunLight);                       // or setLightDirection(v) any frame
+caustics.followLight(sunLight);  // direction only (position − target); or setLightDirection(v) any frame
 scene.add(water, foam);
 
 floorMaterial.colorNode = baseColor.mul(caustics.factor(positionWorld)); // caustics on your own floor
@@ -153,19 +153,33 @@ jet.remove();
 
 ## Round tanks
 
-`shape: 'cylinder'` makes a vertical round tank of radius `min(box.x, box.z) / 2`, centred in the box.
-It adds the wall as an SDF collider and trims the starting water to the circle, keeping the count near
-`count`:
+Give the radius and let the library size the box and the starting water:
 
 ```ts
 const fluid = await FluidSimulation.create(renderer, {
-  count: 32768, box: [2.1, 1.6, 2.1], shape: 'cylinder',
-  blocks: [{ o: [0, 0, 0], s: [2.1, 0.25, 2.1] }], // fill the box's footprint; only the disc is kept
+  count: 32768, shape: { cylinder: { radius: 1, height: 1.6, depth: 0.25 } }, // metres; depth: starting water
 });
+const tank = fluid.centeredFrame();        // origin at the middle of the tank floor
+tank.position.set(0, 0.32, 0);             // put the basin floor's centre where it belongs
+scene.add(tank);
+fluid.frame!.add(water, foam);             // the surface and foam go into the inner frame
 ```
 
-For any other container, add its SDF with `addSdfCollider` and pass the same shape as
-`fillMask: (x, y, z) => inside` (tank space) so the starting water fits it.
+The box is `2 × radius + 2 cm` wide and `height` tall (default `2 × radius`); without `blocks` the
+water starts `depth` deep (default `0.3 × height`). The library adds the round wall as an SDF
+collider and trims the starting water to the disc.
+
+`centeredFrame()` only moves the origin of the scene object. Forces, SDF colliders and jets still
+take tank space, which starts at a corner; `fluid.center` is the middle of the floor there, e.g.
+`fluid.addJet({ position: fluid.center, ... })`.
+
+The older form still works: `shape: 'cylinder'` with your own `box` and `blocks` (radius
+`min(box.x, box.z) / 2`, centred in the box). For any other container, add its SDF with
+`addSdfCollider` and pass the same shape as `fillMask: (x, y, z) => inside` (tank space).
+
+Particle count: with a shape or a mask the library takes the smallest lattice at or above `count` and
+thins its top layer evenly, so `fluid.count` equals `count` exactly. (A plain box fill without a shape
+or mask still uses the nearest whole lattice, e.g. 31,450 for 32,768.)
 
 ## Several cameras
 
@@ -173,6 +187,18 @@ The surface's screen-space passes run in `onBeforeRender`, once per camera that 
 default every camera runs them except CubeCamera faces (reflection or light probes), which draw the
 last mesh as it is. If you render the scene from other cameras too (a minimap, a mirror, a portal),
 name the one that runs the passes: `water.cameras = [camera]`.
+
+## Timing
+
+The demo times the parts with A/B runs, so you can do the same in your app:
+- `?water=physical` / `?water=flat` (a constant-colour material) against the default water: the
+  difference is the water material's own cost.
+- `?surface=0` hides the surface and foam: the difference is the screen-space passes and the material.
+- `?caus=0`, `?foam=0`: caustics and foam.
+
+The GPU totals come from three.js: create the renderer with `trackTimestamp: true` and read
+`await renderer.resolveTimestampsAsync('render')` and `('compute')` each frame. The simulation is
+compute; the surface passes are both; the water material is render.
 
 ## Requirements and limits
 
