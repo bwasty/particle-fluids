@@ -1,4 +1,4 @@
-# particle-fluids for three.js ![version](https://img.shields.io/badge/version-0.1.0-blue.svg?style=flat) ![three.js](https://img.shields.io/badge/three.js-WebGPURenderer%20r187%2B-blue.svg?style=flat) ![WebGPU](https://img.shields.io/badge/WebGPU-only-lightgrey.svg?style=flat)
+# particle-fluids for three.js ![version](https://img.shields.io/badge/version-0.1.1-blue.svg?style=flat) ![three.js](https://img.shields.io/badge/three.js-WebGPURenderer%20r187%2B-blue.svg?style=flat) ![WebGPU](https://img.shields.io/badge/WebGPU-only-lightgrey.svg?style=flat)
 
 Real-time particle liquids for three.js `WebGPURenderer`: a position-based fluid simulated on the GPU,
 drawn into your own scene as a lit three.js mesh, with foam and caustics. Everything runs in TSL through
@@ -16,17 +16,17 @@ Releases are git tags on this repository ([changelog](https://github.com/bwasty/
 installs it directly:
 
 ```bash
-npm install three github:bwasty/particle-fluids#three-v0.1.0
+npm install three github:bwasty/particle-fluids#three-v0.1.1
 ```
 
-or in `package.json`: `"particle-fluids-three": "github:bwasty/particle-fluids#three-v0.1.0"`.
+or in `package.json`: `"particle-fluids-three": "github:bwasty/particle-fluids#three-v0.1.1"`.
 `three` (r187 or later) is a peer dependency. Without a bundler, use an import map:
 
 ```html
 <script type="importmap">{ "imports": {
   "three/webgpu": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
   "three/tsl": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js",
-  "particle-fluids-three": "https://cdn.jsdelivr.net/gh/bwasty/particle-fluids@three-v0.1.0/dist/index.js"
+  "particle-fluids-three": "https://cdn.jsdelivr.net/gh/bwasty/particle-fluids@three-v0.1.1/dist/index.js"
 } }</script>
 ```
 
@@ -58,8 +58,9 @@ renderer.setAnimationLoop(() => {
 });
 ```
 
-The full showcase (scene, panel, presets) is
-[`examples/basic.ts`](https://github.com/bwasty/particle-fluids/blob/master/three/examples/basic.ts).
+The [demo](https://bwasty.github.io/particle-fluids/three/) is the full showcase (scene, panel, presets).
+The library's TypeScript source will be published here with the thesis; the release holds the built ES module
+with type declarations.
 
 ## Custom looks
 

@@ -3,6 +3,10 @@
 All notable changes to `particle-fluids-three`. Versions are git tags `three-v<version>` on
 https://github.com/bwasty/particle-fluids (branch `three-dist` holds the built packages).
 
+## 0.1.1
+
+- README: the showcase link points to the live demo instead of the unpublished example source.
+
 ## 0.1.0
 
 First release: real-time particle liquids for three.js `WebGPURenderer` (r187 or later), WebGPU only.
