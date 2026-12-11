@@ -10,6 +10,10 @@ The fluid now runs in the browser. Several simulation backends (position-based f
 APIC/FLIP) are combined with several surface methods (screen-space filters, meshes, ray marching), measured on a Mac
 and a Steam Deck. The source will be published here together with the finished thesis.
 
+## three.js library
+
+The practical subset as a library for three.js `WebGPURenderer`, in development: see [`three/`](three/).
+
 ## 2012: this repository
 
 A partial implementation of
