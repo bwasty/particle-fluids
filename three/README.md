@@ -4,13 +4,14 @@ Real-time particle liquids for [three.js](https://threejs.org) `WebGPURenderer`:
 the [particle-fluids](https://bwasty.github.io/particle-fluids/) WebGPU revival, packaged as a library.
 Position-based fluids simulated in WGSL compute shaders, rendered into your own three.js scene.
 
-**Current state:** early draft, code not yet published here. The simulation runs on three.js's own
-GPU device inside an ordinary three.js scene (lit, with shadows); the water is drawn as spheres for
-now. The source will appear in this folder once the licence is settled.
+**Current state:** early draft, code not yet published here (the [demo](https://bwasty.github.io/particle-fluids/three/) is). The simulation runs on three.js's own
+GPU device inside an ordinary three.js scene (lit, with shadows), with the screen-space mesh surface, colliders, foam and caustics ported. Not yet
+tuned for release. The source will appear in this folder once the licence is settled.
 
 Target look, from the standalone demo (screen-space mesh surface, caustics, foam):<br>
 <img width="600" alt="Water in a glass tank, rendered from particles" src="https://bwasty.github.io/particle-fluids/talk/hero.jpg"><br>
-Live demo: https://bwasty.github.io/particle-fluids/demo.html (needs a WebGPU browser)
+Library demo (water in an ordinary three.js scene, a ball to drag): https://bwasty.github.io/particle-fluids/three/<br>
+Standalone demo: https://bwasty.github.io/particle-fluids/demo.html (both need a WebGPU browser)
 
 ## Planned for version 1
 
