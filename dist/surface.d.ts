@@ -20,7 +20,13 @@ export interface FluidSurfaceOptions {
      * tslPasses / tslRaster). 'wgsl' and 'both' need FluidSimulation.create({ wgslPasses: true }).
      */
     passes?: 'tsl' | 'wgsl' | 'both';
-    /** a material to use in place of the default transmissive water (see FluidSurface.setMaterial) */
+    /**
+     * the default water: 'app' (default) the app's screen-space shading (FluidWaterMaterial:
+     * refraction offset, Beer–Lambert absorption, Fresnel sky reflection); 'physical' three.js's
+     * transmissive MeshPhysicalNodeMaterial (the 0.1 default)
+     */
+    water?: 'app' | 'physical';
+    /** a material to use in place of the default water (see FluidSurface.setMaterial) */
     material?: NodeMaterial;
     /** node overrides, applied now and again whenever the mesh is reallocated (see FluidSurface.look) */
     look?: FluidLook;
@@ -118,11 +124,26 @@ export declare class FluidSurface extends Mesh<BufferGeometry, NodeMaterial> {
      * new one gets the look passed here (or none), not the previous material's.
      */
     setMaterial(m: NodeMaterial, look?: FluidLook): this;
-    /** absorption per metre (r, g, b), on the default physical material */
+    /**
+     * Colour by depth: water `metres` thick gets the full colour (the app's deep-tank blue at 0.4 m).
+     * Sets the absorption to hue / metres per metre; hue defaults to the app's (4.5, 1.6, 0.9). Use
+     * it for shallow water: 16 cm over pale stone wants setColorDepth(0.16) or so.
+     */
+    setColorDepth(metres: number, hue?: [number, number, number]): this;
+    /** absorption per metre of thickness (r, g, b): transmittance exp(-absorption × thickness), on the default water (either kind) */
     setAbsorption(r: number, g: number, b: number): this;
     private gpuBuffer;
     /** called after the targets were reallocated (FluidFoam rebinds the depth texture) */
     onResize?: () => void;
+    /**
+     * Cameras that run the screen-space passes. null (default): every camera except CubeCamera faces
+     * (reflection / light probes). Other cameras draw the last mesh as it is: it lives in tank space,
+     * so it still looks right from nearby views, just a frame old and shaped for the main view.
+     * Set e.g. `surface.cameras = [camera]` when you render the scene from other cameras too.
+     */
+    cameras: Camera[] | null;
+    /** whether this camera runs the passes (see `cameras`) */
+    runsPasses(camera: Camera): boolean;
     onBeforeRender: (_r: unknown, _s: unknown, camera: Camera) => void;
     /** Runs the per-camera passes. Called by three.js before drawing the mesh. */
     update(camera: Camera): void;

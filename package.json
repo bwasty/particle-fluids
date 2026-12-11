@@ -1,6 +1,6 @@
 {
   "name": "particle-fluids-three",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Real-time particle liquids for three.js WebGPURenderer: PBF simulation and rendering in TSL, drawn into your own three.js scene.",
   "type": "module",
   "main": "./dist/index.js",

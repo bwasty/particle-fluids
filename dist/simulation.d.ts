@@ -5,6 +5,19 @@ import { Sim, type Vec3 } from './sim';
 import type { Profiler } from './profiler';
 import { TslSolver, type FluidForce, type FluidSdf } from './tslSolver';
 export type { FluidForce, FluidSdf };
+type U<T> = {
+    value: T;
+};
+/** a pump from FluidSimulation.addJet; the fields are TSL uniforms (set .value any frame) */
+export interface FluidJet {
+    position: U<Vector3>;
+    direction: U<Vector3>;
+    radius: U<number>;
+    length: U<number>;
+    speed: U<number>;
+    gain: U<number>;
+    remove(): void;
+}
 /** A scene object that pushes the water (tank space is derived from `FluidSimulation.frame`). */
 export interface Collider {
     object: Object3D;
@@ -17,7 +30,7 @@ export declare class FluidUnsupportedError extends Error {
     readonly name = "FluidUnsupportedError";
 }
 export interface FluidSimulationOptions {
-    /** target particle count (the lattice nearest to it is used) */
+    /** target particle count; the actual one (FluidSimulation.count) is the nearest lattice's */
     count?: number;
     /** tank size in metres; the tank spans [0, box] in the fluid's local space */
     box?: Vec3;
@@ -26,6 +39,17 @@ export interface FluidSimulationOptions {
         o: Vec3;
         s: Vec3;
     }[];
+    /**
+     * The container: 'box' (default) the tank's walls; 'cylinder' a vertical round tank of radius
+     * min(box.x, box.z) / 2 centred in the box. It adds the matching SDF collider (TSL solver) and
+     * trims the initial water to the circle.
+     */
+    shape?: 'box' | 'cylinder';
+    /**
+     * Keep only initial particles where fillMask(x, y, z) is true (tank space), e.g. inside your own
+     * SDF domain. The spacing is refitted so the count stays near `count`.
+     */
+    fillMask?: (x: number, y: number, z: number) => boolean;
     substeps?: number;
     iterations?: number;
     /**
@@ -50,8 +74,12 @@ export interface FluidSimulationOptions {
 export declare class FluidSimulation {
     private renderer3;
     readonly sim: Sim;
+    /**
+     * The actual particle count: the initial lattice nearest to the requested `count` (rounded to
+     * whole layers per block, and trimmed by shape / fillMask), so usually a little off.
+     */
     readonly count: number;
-    /** particle spacing d in metres (kernel radius h = 2d) */
+    /** particle spacing d in metres (lattice step of the initial water; kernel radius h = 2d) */
     readonly spacing: number;
     /** xyz = position in tank space, w = density ratio (spray < 1) */
     readonly positions: StorageInstancedBufferAttribute;
@@ -102,6 +130,20 @@ export declare class FluidSimulation {
      * Needs the TSL solver. Recompiles the solver kernels; returns fn, for removeForce.
      */
     addForce(fn: FluidForce): FluidForce;
+    /**
+     * A pump: water inside a cylinder (from `position` along `direction`, `radius` wide, `length`
+     * long; tank space) is driven towards `speed` m/s along `direction`. `gain` (1/s, default 30)
+     * sets how fast it gets there. Change jet.speed.value / jet.position.value per frame; jet.remove()
+     * takes it out. Needs the TSL solver.
+     */
+    addJet(o: {
+        position: Vec3;
+        direction?: Vec3;
+        radius?: number;
+        length?: number;
+        speed?: number;
+        gain?: number;
+    }): FluidJet;
     removeForce(fn: FluidForce): void;
     /**
      * Adds a collider given as a signed distance function in TSL: fn(position, time) returns the

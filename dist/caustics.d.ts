@@ -64,6 +64,17 @@ export declare class Caustics {
      * uses three.js internals); renderer + posAttr: the TSL passes and three.js scenes.
      */
     constructor(device: GPUDevice | undefined, sim: Sim, lightDir: V3, renderer?: WebGPURenderer | undefined, posAttr?: StorageBufferAttribute);
+    private box;
+    /** mirroring in x / z (1 = mirrored): the passes always see the light from +x, +z */
+    flip: [number, number];
+    /** the light frame (L, u, v) and the tank's light-space bounds; the light comes from +x, +z after mirroring */
+    private frame;
+    /**
+     * Points the light (direction towards the light, tank space). Any direction with y > 0 works;
+     * returns false (and changes nothing) when it can't be used: light from below, or a mirrored
+     * light on the WGSL reference passes.
+     */
+    setLight(dir: V3): boolean;
     writeParams(radius: number, spray: number): void;
     /**
      * mode 1: caustic mesh, 2: photon splats; the map then holds the relative irradiance on the floor

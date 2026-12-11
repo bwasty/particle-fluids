@@ -27,6 +27,8 @@ export declare class CausticScenes {
     readonly sRange: any;
     readonly spray: any;
     readonly splat: any;
+    /** mirror the particles in x / z (1) so the light always comes from +x, +z (see Caustics.setLight) */
+    readonly flip: any;
     readonly nx: any;
     readonly ny: any;
     readonly depthScene: Scene<import("three/webgpu").Object3DEventMap>;

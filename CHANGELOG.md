@@ -3,6 +3,29 @@
 All notable changes to `particle-fluids-three`. Versions are git tags `three-v<version>` on
 https://github.com/bwasty/particle-fluids (branch `three-dist` holds the built packages).
 
+## 0.2.0
+
+- `FluidSurface`'s default water is now `FluidWaterMaterial`: the standalone app's screen-space
+  shading (refraction offset, Beer–Lambert absorption with in-scatter, Fresnel sky reflection, sun
+  highlight) as a TSL node material. `look()`, `setMaterial()` and `setAbsorption()` still work.
+  The old transmissive water stays available as `new FluidSurface(renderer, fluid, { water: 'physical' })`.
+- `FluidWaterMaterial` and `appSky` are exported.
+- `FluidCaustics`: the light can come from any direction above the horizon (no longer only +x, +z),
+  and can change every frame: `setLightDirection(v)` or `followLight(directionalLight)`. A light from
+  below warns once and turns the caustics off instead of throwing.
+- `FluidSurface.setColorDepth(metres)`: the depth that gets the full water colour, for shallow water.
+  `setAbsorption` stays the physical-units knob (per metre of thickness).
+- `FluidSimulation.addJet({ position, direction, radius, length, speed })`: a built-in pump; its fields are
+  uniforms you can change per frame.
+- `FluidSimulation.create({ shape: 'cylinder' })` for round tanks, and `fillMask` to trim the starting
+  water to any container; the spacing is refitted so the count stays near `count`.
+- `FluidSurface.cameras`: the cameras that run the screen-space passes. By default CubeCamera faces
+  (probes) skip them and draw the last mesh.
+- Docs: `fluid.count` is the actual count after lattice rounding; `fluid.spacing` is the spacing in
+  metres. The README awaits `renderer.init()` before `isSupported()`.
+- Fix: `create()` now awaits `isSupported()`, so it throws `FluidUnsupportedError` on the WebGL2
+  fallback as documented (it went on before).
+
 ## 0.1.1
 
 - README: the showcase link points to the live demo instead of the unpublished example source.

@@ -1,6 +1,6 @@
-import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, CustomBlending, DataTexture, DepthTexture, DoubleSide, FloatType, HalfFloatType, IcosahedronGeometry, InstancedBufferGeometry, LessDepth, LinearFilter, Matrix4, Mesh, MeshPhysicalNodeMaterial, NearestFilter, NoBlending, NodeMaterial, OneFactor, OrthographicCamera, Quaternion, RedFormat, RenderTarget, Scene, Sprite, SpriteNodeMaterial, StorageBufferAttribute, StorageInstancedBufferAttribute, Vector2, Vector3, Vector4 } from "three/webgpu";
+import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, CustomBlending, DataTexture, DepthTexture, DoubleSide, FloatType, HalfFloatType, IcosahedronGeometry, InstancedBufferGeometry, LessDepth, LinearFilter, Matrix4, Mesh, MeshBasicNodeMaterial, MeshPhysicalNodeMaterial, NearestFilter, NoBlending, NodeMaterial, NormalBlending, OneFactor, OrthographicCamera, Quaternion, RedFormat, RenderTarget, Scene, Sprite, SpriteNodeMaterial, StorageBufferAttribute, StorageInstancedBufferAttribute, Vector2, Vector3, Vector4 } from "three/webgpu";
 import * as TSL from "three/tsl";
-import { cameraPosition, float as float$4, instanceIndex as instanceIndex$2, mix as mix$1, modelViewMatrix, modelWorldMatrixInverse, positionLocal, screenUV, smoothstep, storage as storage$4, texture, uniform as uniform$4, uv, vec2 as vec2$3, vec3 as vec3$4, vec4 as vec4$4, vertexIndex } from "three/tsl";
+import { cameraPosition as cameraPosition$1, float as float$5, instanceIndex as instanceIndex$2, mix as mix$3, modelViewMatrix, modelWorldMatrixInverse, positionLocal, screenUV as screenUV$1, smoothstep as smoothstep$1, storage as storage$4, texture, uniform as uniform$5, uv, vec2 as vec2$4, vec3 as vec3$5, vec4 as vec4$5, vertexIndex } from "three/tsl";
 var PARAMS_WGSL = `
 struct Params {
   boxSize: vec3f, h: f32,
@@ -608,9 +608,28 @@ var Sim = class {
 			s: block
 		}];
 		const blockVol = layout.reduce((a, b) => a + b.s[0] * b.s[1] * b.s[2], 0);
-		const d = Math.cbrt(blockVol / opts.targetCount);
-		const dims = layout.map((b) => b.s.map((x) => Math.max(1, Math.floor(x / d))));
-		this.n = dims.reduce((a, [nx, ny, nz]) => a + nx * ny * nz, 0);
+		const mask = opts.fillMask;
+		const lattice = (d, emit) => {
+			let n = 0;
+			for (const b of layout) {
+				const [nx, ny, nz] = b.s.map((x) => Math.max(1, Math.floor(x / d)));
+				for (let z = 0; z < nz; z++) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
+					const px = b.o[0] + (x + .5) * d, py = b.o[1] + (y + .5) * d, pz = b.o[2] + (z + .5) * d;
+					if (mask && !mask(px, py, pz)) continue;
+					n++;
+					emit?.(px, py, pz);
+				}
+			}
+			return n;
+		};
+		let d = Math.cbrt(blockVol / opts.targetCount);
+		if (mask) for (let i = 0; i < 4; i++) {
+			const n = lattice(d);
+			if (!n) break;
+			d *= Math.cbrt(n / opts.targetCount);
+		}
+		this.n = lattice(d);
+		if (!this.n) throw new Error("particle-fluids: the initial water is empty (blocks / fillMask)");
 		this.d = d;
 		this.h = 2 * d;
 		this.cell = this.h / (opts.cellDiv ?? 1);
@@ -620,14 +639,11 @@ var Sim = class {
 		let k = 0;
 		let seed = 12345;
 		const rnd = () => ((seed = seed * 1664525 + 0x3c6ef35f >>> 0) / 4294967296 - .5) * .02 * d;
-		layout.forEach((b, bi) => {
-			const [nx, ny, nz] = dims[bi];
-			for (let z = 0; z < nz; z++) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
-				pos[k++] = b.o[0] + (x + .5) * d + rnd();
-				pos[k++] = b.o[1] + (y + .5) * d + rnd();
-				pos[k++] = b.o[2] + (z + .5) * d + rnd();
-				pos[k++] = 0;
-			}
+		lattice(d, (x, y, z) => {
+			pos[k++] = x + rnd();
+			pos[k++] = y + rnd();
+			pos[k++] = z + rnd();
+			pos[k++] = 0;
 		});
 		this.initial = pos;
 		const { rho0, denom } = latticeConstants(d, this.h);
@@ -848,7 +864,7 @@ function latticeConstants(d, h) {
 	};
 }
 // src/tslSolver.ts
-var { Fn: Fn$3, If: If$3, Loop: Loop$2, atomicAdd, atomicStore, clamp: clamp$3, floor, instanceIndex: instanceIndex$1, invocationLocalIndex, ivec3, select: select$3, storage: storage$3, uint: uint$3, uniform: uniform$3, uvec2, vec4: vec4$3, workgroupArray, workgroupBarrier, workgroupId, uniformArray, vec3: vec3$3, float: float$3, int: int$3, length, normalize: normalize$2, dot: dot$4, cross: cross$3, abs: abs$3, exp: exp$1, max: max$2, min: min$3, sqrt: sqrt$1, Continue } = TSL;
+var { Fn: Fn$3, If: If$3, Loop: Loop$2, atomicAdd, atomicStore, clamp: clamp$3, floor, instanceIndex: instanceIndex$1, invocationLocalIndex, ivec3, select: select$3, storage: storage$3, uint: uint$3, uniform: uniform$4, uvec2, vec4: vec4$4, workgroupArray, workgroupBarrier, workgroupId, uniformArray, vec3: vec3$4, float: float$4, int: int$3, length, normalize: normalize$3, dot: dot$5, cross: cross$3, abs: abs$3, exp: exp$2, max: max$3, min: min$4, sqrt: sqrt$1, Continue } = TSL;
 /** element layout of each solver buffer: TSL type, items per element, typed array */
 var LAYOUT = {
 	pos: [
@@ -980,15 +996,15 @@ var TslSolver = class {
 	/** user forces and SDF colliders, compiled into predict and delta (see rebuild) */
 	forces = [];
 	sdfs = [];
-	time = uniform$3(0);
-	dt = uniform$3(0);
-	n = uniform$3(0, "uint");
-	numCells = uniform$3(0, "uint");
-	cell = uniform$3(0);
-	gx = uniform$3(0, "uint");
-	gy = uniform$3(0, "uint");
-	gz = uniform$3(0, "uint");
-	numColliders = uniform$3(0, "uint");
+	time = uniform$4(0);
+	dt = uniform$4(0);
+	n = uniform$4(0, "uint");
+	numCells = uniform$4(0, "uint");
+	cell = uniform$4(0);
+	gx = uniform$4(0, "uint");
+	gy = uniform$4(0, "uint");
+	gz = uniform$4(0, "uint");
+	numColliders = uniform$4(0, "uint");
 	pv = Array.from({ length: 60 }, () => new Vector4());
 	pa = uniformArray(this.pv, "vec4");
 	constructor(sim, bufs) {
@@ -1005,7 +1021,7 @@ var TslSolver = class {
 				const i = instanceIndex$1;
 				If$3(i.lessThan(P.n), () => {
 					const v = velS.element(i);
-					v.assign(vec4$3(predS.element(i).xyz.sub(posS.element(i).xyz).div(P.dt), v.w));
+					v.assign(vec4$4(predS.element(i).xyz.sub(posS.element(i).xyz).div(P.dt), v.w));
 				});
 			})().compute(N, [128]);
 		}
@@ -1151,7 +1167,7 @@ var TslSolver = class {
 		});
 		const hash3 = Fn$3(([x]) => {
 			const a = hash(x).toVar(), b2 = hash(a).toVar(), c = hash(b2).toVar();
-			return vec3$3(float$3(a), float$3(b2), float$3(c)).div(0xffffffff).mul(2).sub(1);
+			return vec3$4(float$4(a), float$4(b2), float$4(c)).div(0xffffffff).mul(2).sub(1);
 		}).setLayout({
 			name: "hash3",
 			type: "vec3",
@@ -1161,9 +1177,9 @@ var TslSolver = class {
 			}]
 		});
 		const gradSpiky = Fn$3(([rv, r, i, j]) => {
-			const out = vec3$3(0).toVar();
+			const out = vec3$4(0).toVar();
 			If$3(r.lessThan(h.mul(1e-5)), () => {
-				const u = normalize$2(hash3(hash(min$3(i, j)).bitXor(max$2(i, j))).add(vec3$3(.001)));
+				const u = normalize$3(hash3(hash(min$4(i, j)).bitXor(max$3(i, j))).add(vec3$4(.001)));
 				out.assign(spikyGrad.negate().mul(h).mul(h).mul(select$3(i.lessThan(j), u, u.negate())));
 			}).Else(() => {
 				const x = h.sub(r);
@@ -1176,7 +1192,7 @@ var TslSolver = class {
 			return w.add(q.w.mul(t)).add(cross$3(q.xyz, t));
 		};
 		const clampBox = Fn$3(([p, i]) => {
-			const m = vec3$3(margin).add(hash3(i.bitXor(uint$3(0x9e3779b9))).mul(.5).add(.5).mul(margin.mul(.5))).toVar();
+			const m = vec3$4(margin).add(hash3(i.bitXor(uint$3(0x9e3779b9))).mul(.5).add(.5).mul(margin.mul(.5))).toVar();
 			const q = clamp$3(p, m, v(0).xyz.sub(m)).toVar();
 			const ob = v(9);
 			If$3(ob.w.greaterThan(0), () => {
@@ -1184,7 +1200,7 @@ var TslSolver = class {
 				const l = length(o);
 				const rr = ob.w.add(m.x);
 				If$3(l.lessThan(rr), () => {
-					q.assign(ob.xyz.add(select$3(l.greaterThan(1e-6), o.div(l), vec3$3(0, 1, 0)).mul(rr)));
+					q.assign(ob.xyz.add(select$3(l.greaterThan(1e-6), o.div(l), vec3$4(0, 1, 0)).mul(rr)));
 				});
 			});
 			Loop$2({
@@ -1200,11 +1216,11 @@ var TslSolver = class {
 					const l = length(o);
 					const rr = b.x.add(mm);
 					If$3(l.lessThan(rr), () => {
-						q.assign(a.xyz.add(select$3(l.greaterThan(1e-6), o.div(l), vec3$3(0, 1, 0)).mul(rr)));
+						q.assign(a.xyz.add(select$3(l.greaterThan(1e-6), o.div(l), vec3$4(0, 1, 0)).mul(rr)));
 					});
 				}).Else(() => {
-					const ql = qrot(vec4$3(rq.xyz.negate(), rq.w), q.sub(a.xyz)).toVar();
-					const he = b.xyz.add(vec3$3(mm)).toVar();
+					const ql = qrot(vec4$4(rq.xyz.negate(), rq.w), q.sub(a.xyz)).toVar();
+					const he = b.xyz.add(vec3$4(mm)).toVar();
 					const pen = he.sub(abs$3(ql)).toVar();
 					If$3(pen.x.greaterThan(0).and(pen.y.greaterThan(0)).and(pen.z.greaterThan(0)), () => {
 						const o = ql.toVar();
@@ -1221,10 +1237,10 @@ var TslSolver = class {
 			});
 			for (const sdf of P.sdfs) {
 				const e = margin.mul(.5);
-				const d = float$3(sdf(q, P.time)).toVar();
+				const d = float$4(sdf(q, P.time)).toVar();
 				If$3(d.lessThan(m.x), () => {
-					const ex = vec3$3(e, 0, 0), ey = vec3$3(0, e, 0), ez = vec3$3(0, 0, e);
-					const g = vec3$3(float$3(sdf(q.add(ex), P.time)).sub(float$3(sdf(q.sub(ex), P.time))), float$3(sdf(q.add(ey), P.time)).sub(float$3(sdf(q.sub(ey), P.time))), float$3(sdf(q.add(ez), P.time)).sub(float$3(sdf(q.sub(ez), P.time)))).toVar();
+					const ex = vec3$4(e, 0, 0), ey = vec3$4(0, e, 0), ez = vec3$4(0, 0, e);
+					const g = vec3$4(float$4(sdf(q.add(ex), P.time)).sub(float$4(sdf(q.sub(ex), P.time))), float$4(sdf(q.add(ey), P.time)).sub(float$4(sdf(q.sub(ey), P.time))), float$4(sdf(q.add(ez), P.time)).sub(float$4(sdf(q.sub(ez), P.time)))).toVar();
 					const gl = length(g).toVar();
 					If$3(gl.greaterThan(1e-9), () => {
 						q.subAssign(g.div(gl).mul(d.sub(m.x)));
@@ -1251,8 +1267,8 @@ var TslSolver = class {
 		const P = this;
 		const rc = Math.round(this.sim.h / this.sim.cell);
 		const ci = H.cellCoord(pi).toVar();
-		const x0 = max$2(ci.x.sub(rc), int$3(0)).toVar();
-		const x1 = min$3(ci.x.add(rc), int$3(P.gx).sub(1)).toVar();
+		const x0 = max$3(ci.x.sub(rc), int$3(0)).toVar();
+		const x1 = min$4(ci.x.add(rc), int$3(P.gx).sub(1)).toVar();
 		Loop$2({
 			start: int$3(-rc),
 			end: int$3(rc),
@@ -1298,25 +1314,25 @@ var TslSolver = class {
 					const vv = vel.element(i).xyz.add(v(1).xyz.mul(dt)).toVar();
 					if (P.forces.length) {
 						const v0 = vv.toVar();
-						for (const f of P.forces) vv.addAssign(vec3$3(f(x, v0, P.time)).mul(dt));
+						for (const f of P.forces) vv.addAssign(vec3$4(f(x, v0, P.time)).mul(dt));
 					}
 					If$3(v(3).w.greaterThan(0), () => {
 						const d = length(x.sub(v(2).xyz)).toVar();
 						If$3(d.lessThan(v(2).w), () => {
-							const w = float$3(1).sub(d.div(v(2).w));
+							const w = float$4(1).sub(d.div(v(2).w));
 							vv.assign(TSL.mix(vv, v(3).xyz, clamp$3(w.mul(w).mul(v(3).w), 0, 1)));
 						});
 					});
 					const pump = v(10);
 					If$3(pump.w.greaterThan(0).and(x.y.lessThan(v(8).z)).and(length(x.xz.sub(pump.xy)).lessThan(pump.z)), () => {
-						vv.assign(vec3$3(vv.x.mul(.8), max$2(vv.y, pump.w), vv.z.mul(.8)));
+						vv.assign(vec3$4(vv.x.mul(.8), max$3(vv.y, pump.w), vv.z.mul(.8)));
 					});
 					const sp = length(vv).toVar();
 					If$3(sp.greaterThan(v(7).y), () => {
 						vv.mulAssign(v(7).y.div(sp));
 					});
-					vel.element(i).assign(vec4$3(vv, vel.element(i).w));
-					pred.element(i).assign(vec4$3(H.clampBox(x.add(vv.mul(dt)), i), 0));
+					vel.element(i).assign(vec4$4(vv, vel.element(i).w));
+					pred.element(i).assign(vec4$4(H.clampBox(x.add(vv.mul(dt)), i), 0));
 				});
 			})().compute(N, [128]);
 		}
@@ -1348,21 +1364,21 @@ var TslSolver = class {
 				If$3(i.lessThan(P.n), () => {
 					const pi = predS.element(i).xyz.toVar();
 					const h2 = h.mul(h).toVar();
-					const rho = float$3(0).toVar(), gsum = vec3$3(0).toVar(), gsq = float$3(0).toVar();
+					const rho = float$4(0).toVar(), gsum = vec3$4(0).toVar(), gsq = float$4(0).toVar();
 					this.neighbors(H, cs, cc, pi, (j) => {
 						const rv = pi.sub(predS.element(j).xyz).toVar();
-						const r2 = dot$4(rv, rv).toVar();
+						const r2 = dot$5(rv, rv).toVar();
 						If$3(r2.lessThan(h2), () => {
 							rho.addAssign(H.Wpoly6(r2));
 							If$3(j.notEqual(i), () => {
 								const g = H.gradSpiky(rv, sqrt$1(r2), i, j).div(rho0).toVar();
 								gsum.addAssign(g);
-								gsq.addAssign(dot$4(g, g));
+								gsq.addAssign(dot$5(g, g));
 							});
 						});
 					});
-					const C = max$2(rho.div(rho0).sub(1), 0);
-					predL.element(i).assign(vec4$3(pi, C.negate().div(gsq.add(dot$4(gsum, gsum)).add(v(5).y))));
+					const C = max$3(rho.div(rho0).sub(1), 0);
+					predL.element(i).assign(vec4$4(pi, C.negate().div(gsq.add(dot$5(gsum, gsum)).add(v(5).y))));
 				});
 			})().compute(N, [128]);
 		}
@@ -1374,12 +1390,12 @@ var TslSolver = class {
 					const own = predL.element(i).toVar();
 					const pi = own.xyz.toVar(), li = own.w.toVar();
 					const h2 = h.mul(h).toVar();
-					const d = vec3$3(0).toVar();
+					const d = vec3$4(0).toVar();
 					this.neighbors(H, cs, cc, pi, (j) => {
 						If$3(j.notEqual(i), () => {
 							const pj = predL.element(j).toVar();
 							const rv = pi.sub(pj.xyz).toVar();
-							const r2 = dot$4(rv, rv).toVar();
+							const r2 = dot$5(rv, rv).toVar();
 							If$3(r2.lessThan(h2), () => {
 								const w = H.Wpoly6(r2).div(v(6).z).toVar();
 								const w2 = w.mul(w).toVar();
@@ -1393,7 +1409,7 @@ var TslSolver = class {
 					If$3(l.greaterThan(v(7).z), () => {
 						d.mulAssign(v(7).z.div(l));
 					});
-					predS.element(i).assign(vec4$3(H.clampBox(pi.add(d), i), 0));
+					predS.element(i).assign(vec4$4(H.clampBox(pi.add(d), i), 0));
 				});
 			})().compute(N, [128]);
 		}
@@ -1409,15 +1425,15 @@ var TslSolver = class {
 					const vi = velS.element(i).xyz.toVar();
 					const h2 = h.mul(h).toVar();
 					const wPrev = velS.element(i).w.toVar();
-					const acc = vec3$3(0).toVar(), w = vec3$3(0).toVar(), eta = vec3$3(0).toVar();
-					const rho = H.Wpoly6(float$3(0)).toVar();
-					const foamy = dot$4(vi, vi).mul(.5).greaterThan(ke0).toVar();
-					const trapped = float$3(0).toVar();
+					const acc = vec3$4(0).toVar(), w = vec3$4(0).toVar(), eta = vec3$4(0).toVar();
+					const rho = H.Wpoly6(float$4(0)).toVar();
+					const foamy = dot$5(vi, vi).mul(.5).greaterThan(ke0).toVar();
+					const trapped = float$4(0).toVar();
 					const vort = v(8).y;
 					this.neighbors(H, cs, cc, pi, (j) => {
 						If$3(j.notEqual(i), () => {
 							const rv = pi.sub(predS.element(j).xyz).toVar();
-							const r2 = dot$4(rv, rv).toVar();
+							const r2 = dot$5(rv, rv).toVar();
 							If$3(r2.lessThan(h2), () => {
 								const vj = velS.element(j).toVar();
 								const vij = vj.xyz.sub(vi).toVar();
@@ -1427,7 +1443,7 @@ var TslSolver = class {
 								const vl = length(vij).toVar();
 								If$3(foamy.and(vl.greaterThan(1e-6)), () => {
 									const r = sqrt$1(r2).toVar();
-									trapped.addAssign(vl.mul(float$3(1).sub(dot$4(vij.negate().div(vl), rv.div(max$2(r, 1e-6))))).mul(float$3(1).sub(r.div(h))));
+									trapped.addAssign(vl.mul(float$4(1).sub(dot$5(vij.negate().div(vl), rv.div(max$3(r, 1e-6))))).mul(float$4(1).sub(r.div(h))));
 								});
 								If$3(vort.greaterThan(0), () => {
 									const g = H.gradSpiky(rv, sqrt$1(r2), i, j).toVar();
@@ -1449,11 +1465,11 @@ var TslSolver = class {
 					If$3(sp.greaterThan(v(7).y), () => {
 						vv.mulAssign(v(7).y.div(sp));
 					});
-					vel.element(i).assign(vec4$3(vv, length(w)));
-					const ek = dot$4(vv, vv).mul(.5).toVar();
+					vel.element(i).assign(vec4$4(vv, length(w)));
+					const ek = dot$5(vv, vv).mul(.5).toVar();
 					const src = clamp$3(trapped.sub(ta0).div(ta1 - ta0), 0, 1).mul(clamp$3(ek.sub(ke0).div(ke1 - ke0), 0, 1));
-					foam.element(i).assign(clamp$3(foamS.element(i).mul(exp$1(dt.negate().div(FOAM.life))).add(dt.mul(FOAM.rate).mul(src)), 0, 1));
-					pos.element(i).assign(vec4$3(pi, rho.div(rho0)));
+					foam.element(i).assign(clamp$3(foamS.element(i).mul(exp$2(dt.negate().div(FOAM.life))).add(dt.mul(FOAM.rate).mul(src)), 0, 1));
+					pos.element(i).assign(vec4$4(pi, rho.div(rho0)));
 				});
 			})().compute(N, [128]);
 		}
@@ -1477,6 +1493,13 @@ var TslSolver = class {
 	}
 };
 // src/simulation.ts
+/** the initial-water mask for create(): the user's fillMask and the cylinder shape */
+function cylinderMask(o, box) {
+	const user = o.fillMask;
+	if (o.shape !== "cylinder") return user;
+	const r = Math.min(box[0], box[2]) / 2 - .02, cx = box[0] / 2, cz = box[2] / 2;
+	return (x, y, z) => Math.hypot(x - cx, z - cz) < r && (!user || user(x, y, z));
+}
 /** Thrown by `FluidSimulation.create` when the renderer cannot run the solver. */
 var FluidUnsupportedError = class extends Error {
 	name = "FluidUnsupportedError";
@@ -1490,8 +1513,12 @@ var FluidUnsupportedError = class extends Error {
 var FluidSimulation = class FluidSimulation {
 	renderer3;
 	sim;
+	/**
+	* The actual particle count: the initial lattice nearest to the requested `count` (rounded to
+	* whole layers per block, and trimmed by shape / fillMask), so usually a little off.
+	*/
 	count;
-	/** particle spacing d in metres (kernel radius h = 2d) */
+	/** particle spacing d in metres (lattice step of the initial water; kernel radius h = 2d) */
 	spacing;
 	/** xyz = position in tank space, w = density ratio (spray < 1) */
 	positions;
@@ -1539,7 +1566,7 @@ var FluidSimulation = class FluidSimulation {
 	static async create(renderer, o = {}) {
 		await renderer.init();
 		const backend = renderer.backend;
-		if (!FluidSimulation.isSupported(renderer)) throw new FluidUnsupportedError("particle-fluids needs the WebGPU backend; three.js is on its WebGL2 fallback");
+		if (!await FluidSimulation.isSupported(renderer)) throw new FluidUnsupportedError("particle-fluids needs the WebGPU backend; three.js is on its WebGL2 fallback");
 		const box = o.box ?? [
 			2,
 			1.4,
@@ -1554,6 +1581,7 @@ var FluidSimulation = class FluidSimulation {
 				1
 			],
 			blocks: o.blocks,
+			fillMask: cylinderMask(o, box),
 			substeps: o.substeps ?? 2,
 			iterations: o.iterations ?? 2,
 			cellDiv: 2
@@ -1586,6 +1614,11 @@ var FluidSimulation = class FluidSimulation {
 			fs.tsl = new TslSolver(sim, tslBufs);
 			fs.tslKernels = new Set(Object.keys(fs.tsl.kernels));
 			fs.renderer = renderer;
+		}
+		if (o.shape === "cylinder") {
+			if (!fs.tsl) throw new Error("shape 'cylinder' needs the TSL solver");
+			const r = Math.min(box[0], box[2]) / 2, cx = box[0] / 2, cz = box[2] / 2;
+			fs.addSdfCollider((p) => float$5(r).sub(vec2$4(p.x.sub(cx), p.z.sub(cz)).length()));
 		}
 		fs.copyOut();
 		return fs;
@@ -1626,6 +1659,38 @@ var FluidSimulation = class FluidSimulation {
 		this.needTsl("addForce").forces.push(fn);
 		this.tsl.rebuild();
 		return fn;
+	}
+	/**
+	* A pump: water inside a cylinder (from `position` along `direction`, `radius` wide, `length`
+	* long; tank space) is driven towards `speed` m/s along `direction`. `gain` (1/s, default 30)
+	* sets how fast it gets there. Change jet.speed.value / jet.position.value per frame; jet.remove()
+	* takes it out. Needs the TSL solver.
+	*/
+	addJet(o) {
+		const dir = new Vector3(...o.direction ?? [
+			0,
+			1,
+			0
+		]).normalize();
+		const jet = {
+			position: uniform$5(new Vector3(...o.position)),
+			direction: uniform$5(dir),
+			radius: uniform$5(o.radius ?? .07),
+			length: uniform$5(o.length ?? .25),
+			speed: uniform$5(o.speed ?? 3),
+			gain: uniform$5(o.gain ?? 30)
+		};
+		const J = jet;
+		const fn = (p, v) => {
+			const rel = p.sub(J.position), along = rel.dot(J.direction);
+			const radial = rel.sub(J.direction.mul(along)).length();
+			const inJet = along.greaterThan(0).and(along.lessThan(J.length)).and(radial.lessThan(J.radius));
+			const push = J.speed.sub(v.dot(J.direction)).max(0).mul(J.gain);
+			return J.direction.mul(inJet.select(push, float$5(0)));
+		};
+		this.addForce(fn);
+		jet.remove = () => this.removeForce(fn);
+		return jet;
 	}
 	removeForce(fn) {
 		const t = this.needTsl("removeForce");
@@ -1810,13 +1875,13 @@ var FluidSpheres = class extends Mesh {
 			clearcoat: 1
 		});
 		const p = storage$4(fluid.positions, "vec4", fluid.count).toReadOnly().element(instanceIndex$2);
-		mat.positionNode = positionLocal.mul(radiusRel * fluid.spacing).add(vec3$4(p.x, p.y, p.z));
+		mat.positionNode = positionLocal.mul(radiusRel * fluid.spacing).add(vec3$5(p.x, p.y, p.z));
 		super(geo, mat);
 		this.frustumCulled = false;
 	}
 };
 // src/tslRaster.ts
-var { Fn: Fn$2, If: If$2, Discard, float: float$2, uint: uint$2, int: int$2, vec2: vec2$2, vec3: vec3$2, vec4: vec4$2, uniform: uniform$2, storage: storage$2, attribute, varying, instanceIndex, dot: dot$3, sqrt, clamp: clamp$2, exp, abs: abs$2, select: select$2, determinant, mat2, dFdx, dFdy, min: min$2, max: max$1 } = TSL;
+var { Fn: Fn$2, If: If$2, Discard, float: float$3, uint: uint$2, int: int$2, vec2: vec2$3, vec3: vec3$3, vec4: vec4$3, uniform: uniform$3, storage: storage$2, attribute, varying: varying$1, instanceIndex, dot: dot$4, sqrt, clamp: clamp$2, exp: exp$1, abs: abs$2, select: select$2, determinant, mat2, dFdx, dFdy, min: min$3, max: max$2, mix: mix$2 } = TSL;
 var CORNERS = new Float32Array([
 	-1,
 	-1,
@@ -1853,10 +1918,10 @@ var additive = (m) => {
 var passCamera = new OrthographicCamera();
 /** sphere depth (r32float + depth32float) and thickness (r16float, additive) of the particles */
 var SpriteScenes = class {
-	view = uniform$2(new Matrix4());
-	proj = uniform$2(new Matrix4());
-	radius = uniform$2(0);
-	spray = uniform$2(.3);
+	view = uniform$3(new Matrix4());
+	proj = uniform$3(new Matrix4());
+	radius = uniform$3(0);
+	spray = uniform$3(.3);
 	depthScene = new Scene();
 	thickScene = new Scene();
 	geo;
@@ -1864,17 +1929,17 @@ var SpriteScenes = class {
 		const P = this;
 		this.geo = quads(n);
 		const q = storage$2(pos, "vec4", n).toReadOnly().element(instanceIndex);
-		const uv = varying(attribute("corner", "vec2"), "vUv");
-		const c = varying(P.view.mul(vec4$2(q.xyz, 1)).xyz, "vCenter");
+		const uv = varying$1(attribute("corner", "vec2"), "vUv");
+		const c = varying$1(P.view.mul(vec4$3(q.xyz, 1)).xyz, "vCenter");
 		const clipPos = Fn$2(() => {
-			const out = vec4$2(2, 2, 2, 1).toVar();
+			const out = vec4$3(2, 2, 2, 1).toVar();
 			If$2(q.w.greaterThanEqual(P.spray), () => {
-				const p = P.view.mul(vec4$2(q.xyz, 1)).xyz.add(vec3$2(attribute("corner", "vec2").mul(P.radius), 0));
-				out.assign(P.proj.mul(vec4$2(p, 1)));
+				const p = P.view.mul(vec4$3(q.xyz, 1)).xyz.add(vec3$3(attribute("corner", "vec2").mul(P.radius), 0));
+				out.assign(P.proj.mul(vec4$3(p, 1)));
 			});
 			return out;
 		})();
-		const r2 = dot$3(uv, uv);
+		const r2 = dot$4(uv, uv);
 		const mk = () => {
 			const m = new NodeMaterial();
 			m.vertexNode = clipPos;
@@ -1886,12 +1951,12 @@ var SpriteScenes = class {
 			If$2(r2.greaterThan(1), () => {
 				Discard();
 			});
-			const nn = vec3$2(uv, sqrt(float$2(1).sub(r2)));
-			return vec4$2(c.add(nn.mul(P.radius)).z.negate(), 0, 0, 1);
+			const nn = vec3$3(uv, sqrt(float$3(1).sub(r2)));
+			return vec4$3(c.add(nn.mul(P.radius)).z.negate(), 0, 0, 1);
 		})();
 		md.depthNode = Fn$2(() => {
-			const nn = vec3$2(uv, sqrt(float$2(1).sub(r2)));
-			const clip = P.proj.mul(vec4$2(c.add(nn.mul(P.radius)), 1));
+			const nn = vec3$3(uv, sqrt(float$3(1).sub(r2)));
+			const clip = P.proj.mul(vec4$3(c.add(nn.mul(P.radius)), 1));
 			return clip.z.div(clip.w);
 		})();
 		md.depthFunc = LessDepth;
@@ -1902,7 +1967,7 @@ var SpriteScenes = class {
 			If$2(r2.greaterThan(1), () => {
 				Discard();
 			});
-			return vec4$2(sqrt(float$2(1).sub(r2)).mul(2).mul(P.radius), 0, 0, 1);
+			return vec4$3(sqrt(float$3(1).sub(r2)).mul(2).mul(P.radius), 0, 0, 1);
 		})();
 		additive(mt);
 		this.thickScene.add(mesh(this.geo, mt));
@@ -1910,20 +1975,22 @@ var SpriteScenes = class {
 };
 /** caustics: light depth map (depth only) and photon splats (additive into the floor map) */
 var CausticScenes = class {
-	L = uniform$2(new Vector3());
-	u = uniform$2(new Vector3());
-	v = uniform$2(new Vector3());
-	box = uniform$2(new Vector3());
-	o = uniform$2(new Vector2());
-	ext = uniform$2(new Vector2());
-	fsize = uniform$2(new Vector2());
-	radius = uniform$2(0);
-	sMax = uniform$2(0);
-	sRange = uniform$2(1);
-	spray = uniform$2(.3);
-	splat = uniform$2(1);
-	nx = uniform$2(0, "uint");
-	ny = uniform$2(0, "uint");
+	L = uniform$3(new Vector3());
+	u = uniform$3(new Vector3());
+	v = uniform$3(new Vector3());
+	box = uniform$3(new Vector3());
+	o = uniform$3(new Vector2());
+	ext = uniform$3(new Vector2());
+	fsize = uniform$3(new Vector2());
+	radius = uniform$3(0);
+	sMax = uniform$3(0);
+	sRange = uniform$3(1);
+	spray = uniform$3(.3);
+	splat = uniform$3(1);
+	/** mirror the particles in x / z (1) so the light always comes from +x, +z (see Caustics.setLight) */
+	flip = uniform$3(new Vector2());
+	nx = uniform$3(0, "uint");
+	ny = uniform$3(0, "uint");
 	depthScene = new Scene();
 	splatScene = new Scene();
 	meshScene = new Scene();
@@ -1931,26 +1998,27 @@ var CausticScenes = class {
 		const P = this;
 		const EMPTY = -1e9;
 		{
-			const q = storage$2(pos, "vec4", n).toReadOnly().element(instanceIndex);
+			const q0 = storage$2(pos, "vec4", n).toReadOnly().element(instanceIndex);
+			const q = vec4$3(mix$2(q0.x, P.box.x.sub(q0.x), P.flip.x), q0.y, mix$2(q0.z, P.box.z.sub(q0.z), P.flip.y), q0.w);
 			const corner = attribute("corner", "vec2");
-			const uv = varying(corner, "vUv");
-			const s = varying(dot$3(q.xyz, P.L), "vS");
+			const uv = varying$1(corner, "vUv");
+			const s = varying$1(dot$4(q.xyz, P.L), "vS");
 			const m = new NodeMaterial();
 			m.vertexNode = Fn$2(() => {
-				const out = vec4$2(2, 2, 2, 1).toVar();
+				const out = vec4$3(2, 2, 2, 1).toVar();
 				If$2(q.w.greaterThanEqual(P.spray), () => {
-					const t = vec2$2(dot$3(q.xyz, P.u), dot$3(q.xyz, P.v)).add(corner.mul(P.radius)).sub(P.o).div(P.ext);
-					out.assign(vec4$2(t.x.mul(2).sub(1), float$2(1).sub(t.y.mul(2)), .5, 1));
+					const t = vec2$3(dot$4(q.xyz, P.u), dot$4(q.xyz, P.v)).add(corner.mul(P.radius)).sub(P.o).div(P.ext);
+					out.assign(vec4$3(t.x.mul(2).sub(1), float$3(1).sub(t.y.mul(2)), .5, 1));
 				});
 				return out;
 			})();
-			m.fragmentNode = vec4$2(0);
+			m.fragmentNode = vec4$3(0);
 			m.depthNode = Fn$2(() => {
-				const d2 = dot$3(uv, uv);
+				const d2 = dot$4(uv, uv);
 				If$2(d2.greaterThan(1), () => {
 					Discard();
 				});
-				const ss = s.add(P.radius.mul(sqrt(float$2(1).sub(d2))));
+				const ss = s.add(P.radius.mul(sqrt(float$3(1).sub(d2))));
 				return clamp$2(P.sMax.sub(ss).div(P.sRange), 0, 1);
 			})();
 			m.depthFunc = LessDepth;
@@ -1964,19 +2032,19 @@ var CausticScenes = class {
 		const hb = storage$2(hitsAttr, "vec4", nn).toReadOnly();
 		const inGrid = (i, j) => i.greaterThanEqual(0).and(j.greaterThanEqual(0)).and(i.lessThan(int$2(P.nx))).and(j.lessThan(int$2(P.ny)));
 		const idx = (i, j) => uint$2(j).mul(P.nx).add(uint$2(i));
-		const zAt = (i, j) => select$2(inGrid(i, j), zb.element(select$2(inGrid(i, j), idx(i, j), uint$2(0))), float$2(EMPTY));
+		const zAt = (i, j) => select$2(inGrid(i, j), zb.element(select$2(inGrid(i, j), idx(i, j), uint$2(0))), float$3(EMPTY));
 		const hit = (i, j) => hb.element(idx(i, j));
 		const fold = (f, t) => {
-			const sx = select$2(f.x.lessThan(0).and(t.x.lessThan(0)), f.x.div(t.x), float$2(0)).toVar();
-			const sz = select$2(f.y.lessThan(0).and(t.z.lessThan(0)), f.y.div(t.z), float$2(0)).toVar();
-			const s = max$1(sx, sz).toVar();
-			const out = vec2$2(f).toVar();
+			const sx = select$2(f.x.lessThan(0).and(t.x.lessThan(0)), f.x.div(t.x), float$3(0)).toVar();
+			const sz = select$2(f.y.lessThan(0).and(t.z.lessThan(0)), f.y.div(t.z), float$3(0)).toVar();
+			const s = max$2(sx, sz).toVar();
+			const out = vec2$3(f).toVar();
 			If$2(s.greaterThan(0), () => {
-				const q = vec3$2(f.x, 0, f.y).sub(t.mul(s)).toVar();
+				const q = vec3$3(f.x, 0, f.y).sub(t.mul(s)).toVar();
 				If$2(sx.greaterThanEqual(sz), () => {
-					out.assign(vec2$2(q.y.negate(), q.z));
+					out.assign(vec2$3(q.y.negate(), q.z));
 				}).Else(() => {
-					out.assign(vec2$2(q.x, q.y.negate()));
+					out.assign(vec2$3(q.x, q.y.negate()));
 				});
 			});
 			return out;
@@ -1984,7 +2052,7 @@ var CausticScenes = class {
 		const foldStraight = (f) => fold(f, P.L.negate());
 		const toClip = (xz) => {
 			const t = xz.add(P.box.y).div(P.box.xz.add(P.box.y));
-			return vec4$2(t.x.mul(2).sub(1), float$2(1).sub(t.y.mul(2)), 0, 1);
+			return vec4$3(t.x.mul(2).sub(1), float$3(1).sub(t.y.mul(2)), 0, 1);
 		};
 		{
 			const corner = attribute("corner", "vec2");
@@ -2003,19 +2071,19 @@ var CausticScenes = class {
 				const cellArea = abs$2(determinant(mat2(ex.sub(h.zw).mul(px), ey.sub(h.zw).mul(px)))).toVar();
 				const i1 = select$2(i.add(1).lessThan(int$2(P.nx)), i.add(1), i.sub(1)), j1 = select$2(j.add(1).lessThan(int$2(P.ny)), j.add(1), j.sub(1));
 				const landArea = abs$2(determinant(mat2(land(i1, j).sub(p).mul(px), land(i, j1).sub(p).mul(px))));
-				return vec4$2(p, cellArea, P.splat.mul(clamp$2(sqrt(landArea.div(max$1(cellArea, 1e-6))), .5, 2.5)).toVar());
+				return vec4$3(p, cellArea, P.splat.mul(clamp$2(sqrt(landArea.div(max$2(cellArea, 1e-6))), .5, 2.5)).toVar());
 			})();
-			const vv = varying(vals, "vSplat");
+			const vv = varying$1(vals, "vSplat");
 			vv.w.mul(3);
 			const m = new NodeMaterial();
 			m.vertexNode = Fn$2(() => {
-				return vec4$2(toClip(vals.xy).xy.add(corner.mul(vals.w.mul(3)).div(P.fsize).mul(2)), 0, 1);
+				return vec4$3(toClip(vals.xy).xy.add(corner.mul(vals.w.mul(3)).div(P.fsize).mul(2)), 0, 1);
 			})();
-			const d = varying(corner.mul(vals.w.mul(3)), "vD");
+			const d = varying$1(corner.mul(vals.w.mul(3)), "vD");
 			m.fragmentNode = Fn$2(() => {
 				const s2 = vv.w.mul(vv.w);
-				const w = exp(dot$3(d, d).negate().div(s2.mul(2))).div(s2.mul(6.2831853));
-				return vec4$2(vv.z.mul(w), 0, 0, 0);
+				const w = exp$1(dot$4(d, d).negate().div(s2.mul(2))).div(s2.mul(6.2831853));
+				return vec4$3(vv.z.mul(w), 0, 0, 0);
 			})();
 			additive(m);
 			m.side = DoubleSide;
@@ -2040,14 +2108,14 @@ var CausticScenes = class {
 				const oy = select$2(corner.equal(0), oy0, select$2(corner.equal(1), oy1, oy2));
 				const h = hit(ci.add(ox), cj.add(oy)).toVar();
 				const nw = select$2(water, h.xy, foldStraight(h.zw));
-				return vec4$2(h.zw, nw);
+				return vec4$3(h.zw, nw);
 			})();
 			m.vertexNode = toClip(vals.zw);
-			const v = varying(vals, "vMesh");
+			const v = varying$1(vals, "vMesh");
 			m.fragmentNode = Fn$2(() => {
 				const a0 = abs$2(determinant(mat2(dFdx(v.xy), dFdy(v.xy))));
 				const a1 = abs$2(determinant(mat2(dFdx(v.zw), dFdy(v.zw))));
-				return vec4$2(min$2(a0.div(max$1(a1, 1e-12)), 12), 0, 0, 0);
+				return vec4$3(min$3(a0.div(max$2(a1, 1e-12)), 12), 0, 0, 0);
 			})();
 			additive(m);
 			m.side = DoubleSide;
@@ -2456,18 +2524,18 @@ fn emit(px: vec2f, z: f32, n: vec3f) -> MV { return MV(cam.proj * vec4f(pixPos(p
 struct MO { @location(0) depth: f32, @location(1) normal: vec4f }
 @fragment fn fsMesh(in: MV) -> MO { return MO(in.vz, vec4f(normalize(in.n), 1.0)); }`;
 // src/tslSsm.ts
-var { Fn: Fn$1, If: If$1, Loop: Loop$1, int: int$1, uint: uint$1, float: float$1, vec2: vec2$1, vec3: vec3$1, vec4: vec4$1, ivec2: ivec2$1, uniform: uniform$1, storage: storage$1, textureLoad: textureLoad$1, select: select$1, clamp: clamp$1, min: min$1, max, abs: abs$1, ceil: ceil$1, normalize: normalize$1, cross: cross$2, dot: dot$2, mix, globalId: globalId$1 } = TSL;
+var { Fn: Fn$1, If: If$1, Loop: Loop$1, int: int$1, uint: uint$1, float: float$2, vec2: vec2$2, vec3: vec3$2, vec4: vec4$2, ivec2: ivec2$1, uniform: uniform$2, storage: storage$1, textureLoad: textureLoad$1, select: select$1, clamp: clamp$1, min: min$2, max: max$1, abs: abs$1, ceil: ceil$1, normalize: normalize$2, cross: cross$2, dot: dot$3, mix: mix$1, globalId: globalId$1 } = TSL;
 var TslSsm = class {
 	kernels = {};
-	gw = uniform$1(0, "uint");
-	gh = uniform$1(0, "uint");
-	cell = uniform$1(4);
-	jump = uniform$1(0);
-	silW = uniform$1(.5);
-	sizeX = uniform$1(1);
-	sizeY = uniform$1(1);
-	focalX = uniform$1(1);
-	focalY = uniform$1(1);
+	gw = uniform$2(0, "uint");
+	gh = uniform$2(0, "uint");
+	cell = uniform$2(4);
+	jump = uniform$2(0);
+	silW = uniform$2(.5);
+	sizeX = uniform$2(1);
+	sizeY = uniform$2(1);
+	focalX = uniform$2(1);
+	focalY = uniform$2(1);
 	/**
 	* a: the node buffers as storage attributes (zA, zB, n, silA, silB), raw: the sphere depth as a
 	* three.js texture (r32float), gw × gh nodes.
@@ -2490,18 +2558,18 @@ var TslSsm = class {
 		const helpers = (zin) => {
 			const inGrid = (i, j) => i.greaterThanEqual(0).and(j.greaterThanEqual(0)).and(i.lessThan(int$1(P.gw))).and(j.lessThan(int$1(P.gh)));
 			const idx = (i, j) => uint$1(j).mul(P.gw).add(uint$1(i));
-			const zAt = (i, j) => select$1(inGrid(i, j), zin.element(select$1(inGrid(i, j), idx(i, j), uint$1(0))), float$1(0));
+			const zAt = (i, j) => select$1(inGrid(i, j), zin.element(select$1(inGrid(i, j), idx(i, j), uint$1(0))), float$2(0));
 			const slopeAt = (i, j, dx, dy) => {
 				const z = zAt(i, j).toVar();
 				const f = zAt(i.add(dx), j.add(dy)).toVar(), b = zAt(i.sub(dx), j.sub(dy)).toVar();
-				const s = float$1(1e9).toVar();
+				const s = float$2(1e9).toVar();
 				If$1(f.greaterThan(0), () => {
-					s.assign(min$1(s, abs$1(f.sub(z))));
+					s.assign(min$2(s, abs$1(f.sub(z))));
 				});
 				If$1(b.greaterThan(0), () => {
-					s.assign(min$1(s, abs$1(b.sub(z))));
+					s.assign(min$2(s, abs$1(b.sub(z))));
 				});
-				return select$1(s.lessThan(1e8), s, float$1(0));
+				return select$1(s.lessThan(1e8), s, float$2(0));
 			};
 			const cont = (ax, ay, bx, by) => {
 				const za = zAt(ax, ay).toVar(), zb = zAt(bx, by).toVar();
@@ -2509,7 +2577,7 @@ var TslSsm = class {
 				const ok = za.greaterThan(0).and(zb.greaterThan(0)).toVar();
 				const r = ok.toVar();
 				If$1(ok, () => {
-					r.assign(abs$1(zb.sub(za)).lessThanEqual(P.jump.add(max(slopeAt(ax, ay, dx, dy), slopeAt(bx, by, dx, dy)).mul(1.5))));
+					r.assign(abs$1(zb.sub(za)).lessThanEqual(P.jump.add(max$1(slopeAt(ax, ay, dx, dy), slopeAt(bx, by, dx, dy)).mul(1.5))));
 				});
 				return r;
 			};
@@ -2521,10 +2589,10 @@ var TslSsm = class {
 			};
 		};
 		const pixPos = (px, py, z) => {
-			const nx = px.div(P.sizeX).mul(2).sub(1), ny = float$1(1).sub(py.div(P.sizeY).mul(2));
-			return vec3$1(nx.mul(z).div(P.focalX), ny.mul(z).div(P.focalY), z.negate());
+			const nx = px.div(P.sizeX).mul(2).sub(1), ny = float$2(1).sub(py.div(P.sizeY).mul(2));
+			return vec3$2(nx.mul(z).div(P.focalX), ny.mul(z).div(P.focalY), z.negate());
 		};
-		const nodePos = (i, j, z) => pixPos(float$1(i).mul(P.cell), float$1(j).mul(P.cell), z);
+		const nodePos = (i, j, z) => pixPos(float$2(i).mul(P.cell), float$2(j).mul(P.cell), z);
 		const rawAt = (x, y) => {
 			return textureLoad$1(raw, clamp$1(ivec2$1(x, y), ivec2$1(0, 0), ivec2$1(int$1(P.sizeX).sub(1), int$1(P.sizeY).sub(1))), int$1(0)).r;
 		};
@@ -2533,9 +2601,9 @@ var TslSsm = class {
 			this.kernels.init = disp(Fn$1(() => {
 				const gx = globalId$1.x, gy = globalId$1.y;
 				If$1(gx.lessThan(P.gw).and(gy.lessThan(P.gh)), () => {
-					const cx = int$1(float$1(gx).mul(P.cell)), cy = int$1(float$1(gy).mul(P.cell));
+					const cx = int$1(float$2(gx).mul(P.cell)), cy = int$1(float$2(gy).mul(P.cell));
 					const r = int$1(ceil$1(P.cell.mul(.5))).toVar();
-					const z = float$1(1e9).toVar();
+					const z = float$2(1e9).toVar();
 					Loop$1({
 						start: r.negate(),
 						end: r,
@@ -2550,11 +2618,11 @@ var TslSsm = class {
 						}, ({ x }) => {
 							const d = rawAt(cx.add(x), cy.add(y)).toVar();
 							If$1(d.greaterThan(0), () => {
-								z.assign(min$1(z, d));
+								z.assign(min$2(z, d));
 							});
 						});
 					});
-					zout.element(gy.mul(P.gw).add(gx)).assign(select$1(z.lessThan(1e8), z, float$1(0)));
+					zout.element(gy.mul(P.gw).add(gx)).assign(select$1(z.lessThan(1e8), z, float$2(0)));
 				});
 			})());
 		}
@@ -2570,7 +2638,7 @@ var TslSsm = class {
 					If$1(z.lessThanEqual(0), () => {
 						zout.element(o).assign(0);
 					}).Else(() => {
-						const s = z.mul(6).toVar(), ws = float$1(6).toVar();
+						const s = z.mul(6).toVar(), ws = float$2(6).toVar();
 						for (const sgn of [-1, 1]) {
 							const ddx = int$1(dx * sgn), ddy = int$1(dy * sgn);
 							const p1x = i.add(ddx), p1y = j.add(ddy);
@@ -2599,7 +2667,7 @@ var TslSsm = class {
 				const fi = i.add(di), fj = j.add(dj), bi = i.sub(di), bj = j.sub(dj);
 				const zf = H.zAt(fi, fj).toVar(), zb = H.zAt(bi, bj).toVar();
 				const okF = H.cont(i, j, fi, fj).toVar(), okB = H.cont(i, j, bi, bj).toVar();
-				const out = vec3$1(0).toVar();
+				const out = vec3$2(0).toVar();
 				If$1(okF.and(okB.not().or(abs$1(zf.sub(z)).lessThanEqual(abs$1(zb.sub(z))))), () => {
 					out.assign(nodePos(fi, fj, zf).sub(p));
 				}).ElseIf(okB, () => {
@@ -2612,14 +2680,14 @@ var TslSsm = class {
 				If$1(gx.lessThan(P.gw).and(gy.lessThan(P.gh)), () => {
 					const i = int$1(gx).toVar(), j = int$1(gy).toVar();
 					const z = zin.element(H.idx(i, j)).toVar();
-					const n = vec3$1(0, 0, 1).toVar();
+					const n = vec3$2(0, 0, 1).toVar();
 					If$1(z.greaterThan(0), () => {
 						const c = cross$2(side(i, j, 1, 0, z).toVar(), side(i, j, 0, 1, z).negate().toVar()).toVar();
-						If$1(dot$2(c, c).greaterThan(0), () => {
-							n.assign(normalize$1(c));
+						If$1(dot$3(c, c).greaterThan(0), () => {
+							n.assign(normalize$2(c));
 						});
 					});
-					nout.element(H.idx(i, j)).assign(vec4$1(n, 0));
+					nout.element(H.idx(i, j)).assign(vec4$2(n, 0));
 				});
 			})());
 		}
@@ -2630,11 +2698,11 @@ var TslSsm = class {
 				const fa = H.zAt(i, j).toVar().greaterThan(0);
 				const fromX = select$1(fa, i, i.add(dx)), fromY = select$1(fa, j, j.add(dy));
 				const dirX = select$1(fa, int$1(dx), int$1(-dx)).toVar(), dirY = select$1(fa, int$1(dy), int$1(-dy)).toVar();
-				const ox = float$1(fromX).mul(P.cell).toVar(), oy = float$1(fromY).mul(P.cell).toVar();
+				const ox = float$2(fromX).mul(P.cell).toVar(), oy = float$2(fromY).mul(P.cell).toVar();
 				const r = int$1(ceil$1(P.cell.mul(.5))).toVar();
 				const n = int$1(P.cell).toVar();
 				const perpX = abs$1(dirY), perpY = abs$1(dirX);
-				const last = float$1(.5).toVar();
+				const last = float$2(.5).toVar();
 				Loop$1({
 					start: int$1(0),
 					end: n,
@@ -2654,23 +2722,23 @@ var TslSsm = class {
 						});
 					});
 					If$1(hit, () => {
-						last.assign(float$1(t).add(1));
+						last.assign(float$2(t).add(1));
 					});
 				});
-				const l = min$1(last, P.cell.sub(.5));
-				return vec2$1(ox.add(float$1(dirX).mul(l)), oy.add(float$1(dirY).mul(l)));
+				const l = min$2(last, P.cell.sub(.5));
+				return vec2$2(ox.add(float$2(dirX).mul(l)), oy.add(float$2(dirY).mul(l)));
 			};
 			this.kernels.silInit = disp(Fn$1(() => {
 				const gx = globalId$1.x, gy = globalId$1.y;
 				If$1(gx.lessThan(P.gw).and(gy.lessThan(P.gh)), () => {
 					const i = int$1(gx).toVar(), j = int$1(gy).toVar();
-					const v = vec4$1(0).toVar();
+					const v = vec4$2(0).toVar();
 					const f = H.zAt(i, j).greaterThan(0).toVar();
 					If$1(i.add(1).lessThan(int$1(P.gw)).and(f.notEqual(H.zAt(i.add(1), j).greaterThan(0))), () => {
-						v.assign(vec4$1(crossing(i, j, 1, 0), v.zw));
+						v.assign(vec4$2(crossing(i, j, 1, 0), v.zw));
 					});
 					If$1(j.add(1).lessThan(int$1(P.gh)).and(f.notEqual(H.zAt(i, j.add(1)).greaterThan(0))), () => {
-						v.assign(vec4$1(v.xy, crossing(i, j, 0, 1)));
+						v.assign(vec4$2(v.xy, crossing(i, j, 0, 1)));
 					});
 					sout.element(H.idx(i, j)).assign(v);
 				});
@@ -2713,14 +2781,14 @@ var TslSsm = class {
 				return comp === 0 ? v.xy : v.zw;
 			};
 			const partner = (cx, cy, k) => {
-				const res = vec3$1(0).toVar();
+				const res = vec3$2(0).toVar();
 				If$1(H.inGrid(cx, cy).and(H.inGrid(cx.add(1), cy.add(1))), () => {
 					const done = TSL.bool(false).toVar();
 					If$1(filledC(cx, cy, k + 1).not(), () => {
 						for (let m = 1; m < 4; m++) {
 							const e = k + m & 3;
 							If$1(done.not().and(hasCross(cx, cy, e)), () => {
-								res.assign(vec3$1(silAt(cx, cy, e), 1));
+								res.assign(vec3$2(silAt(cx, cy, e), 1));
 								done.assign(true);
 							});
 						}
@@ -2728,7 +2796,7 @@ var TslSsm = class {
 						for (let m = 1; m < 4; m++) {
 							const e = k + 4 - m & 3;
 							If$1(done.not().and(hasCross(cx, cy, e)), () => {
-								res.assign(vec3$1(silAt(cx, cy, e), 1));
+								res.assign(vec3$2(silAt(cx, cy, e), 1));
 								done.assign(true);
 							});
 						}
@@ -2739,7 +2807,7 @@ var TslSsm = class {
 			const smoothEdge = (i, j, horiz, p) => {
 				const a = (horiz ? partner(i, j, 0) : partner(i, j, 3)).toVar();
 				const b = (horiz ? partner(i, j.sub(1), 2) : partner(i.sub(1), j, 1)).toVar();
-				return select$1(a.z.greaterThan(0).and(b.z.greaterThan(0)), mix(p, a.xy.add(b.xy).mul(.5), P.silW), p);
+				return select$1(a.z.greaterThan(0).and(b.z.greaterThan(0)), mix$1(p, a.xy.add(b.xy).mul(.5), P.silW), p);
 			};
 			return disp(Fn$1(() => {
 				const gx = globalId$1.x, gy = globalId$1.y;
@@ -2748,10 +2816,10 @@ var TslSsm = class {
 					const v = sin.element(H.idx(i, j)).toVar();
 					const f = H.zAt(i, j).greaterThan(0).toVar();
 					If$1(i.add(1).lessThan(int$1(P.gw)).and(f.notEqual(H.zAt(i.add(1), j).greaterThan(0))), () => {
-						v.assign(vec4$1(smoothEdge(i, j, true, v.xy), v.zw));
+						v.assign(vec4$2(smoothEdge(i, j, true, v.xy), v.zw));
 					});
 					If$1(j.add(1).lessThan(int$1(P.gh)).and(f.notEqual(H.zAt(i, j.add(1)).greaterThan(0))), () => {
-						v.assign(vec4$1(v.xy, smoothEdge(i, j, false, v.zw)));
+						v.assign(vec4$2(v.xy, smoothEdge(i, j, false, v.zw)));
 					});
 					sout.element(H.idx(i, j)).assign(v);
 				});
@@ -2777,24 +2845,24 @@ function buildBake(S, a, gw, gh, out, thick, U) {
 	const P = S;
 	const inGrid = (i, j) => i.greaterThanEqual(0).and(j.greaterThanEqual(0)).and(i.lessThan(int$1(P.gw))).and(j.lessThan(int$1(P.gh)));
 	const idx = (i, j) => uint$1(j).mul(P.gw).add(uint$1(i));
-	const zAt = (i, j) => select$1(inGrid(i, j), zin.element(select$1(inGrid(i, j), idx(i, j), uint$1(0))), float$1(0));
+	const zAt = (i, j) => select$1(inGrid(i, j), zin.element(select$1(inGrid(i, j), idx(i, j), uint$1(0))), float$2(0));
 	const slopeAt = (i, j, dx, dy) => {
 		const z = zAt(i, j).toVar();
 		const f = zAt(i.add(dx), j.add(dy)).toVar(), b = zAt(i.sub(dx), j.sub(dy)).toVar();
-		const s = float$1(1e9).toVar();
+		const s = float$2(1e9).toVar();
 		If$1(f.greaterThan(0), () => {
-			s.assign(min$1(s, abs$1(f.sub(z))));
+			s.assign(min$2(s, abs$1(f.sub(z))));
 		});
 		If$1(b.greaterThan(0), () => {
-			s.assign(min$1(s, abs$1(b.sub(z))));
+			s.assign(min$2(s, abs$1(b.sub(z))));
 		});
-		return select$1(s.lessThan(1e8), s, float$1(0));
+		return select$1(s.lessThan(1e8), s, float$2(0));
 	};
 	const cont = (ax, ay, bx, by) => {
 		const za = zAt(ax, ay).toVar(), zb = zAt(bx, by).toVar();
 		const r = za.greaterThan(0).and(zb.greaterThan(0)).toVar();
 		If$1(r, () => {
-			r.assign(abs$1(zb.sub(za)).lessThanEqual(P.jump.add(max(slopeAt(ax, ay, bx.sub(ax), by.sub(ay)), slopeAt(bx, by, bx.sub(ax), by.sub(ay))).mul(1.5))));
+			r.assign(abs$1(zb.sub(za)).lessThanEqual(P.jump.add(max$1(slopeAt(ax, ay, bx.sub(ax), by.sub(ay)), slopeAt(bx, by, bx.sub(ax), by.sub(ay))).mul(1.5))));
 		});
 		return r;
 	};
@@ -2812,15 +2880,15 @@ function buildBake(S, a, gw, gh, out, thick, U) {
 	const cX = (k) => select$1(k.equal(1).or(k.equal(2)), int$1(1), int$1(0));
 	const cY = (k) => select$1(k.greaterThanEqual(2), int$1(1), int$1(0));
 	const pixPos = (px, py, z) => {
-		const nx = px.div(P.sizeX).mul(2).sub(1), ny = float$1(1).sub(py.div(P.sizeY).mul(2));
-		return vec3$1(nx.mul(z).div(P.focalX), ny.mul(z).div(P.focalY), z.negate());
+		const nx = px.div(P.sizeX).mul(2).sub(1), ny = float$2(1).sub(py.div(P.sizeY).mul(2));
+		return vec3$2(nx.mul(z).div(P.focalX), ny.mul(z).div(P.focalY), z.negate());
 	};
 	return Fn$1(() => {
 		const vi0 = T.instanceIndex;
 		If$1(vi0.lessThan(U.nVerts), () => {
 			const corner0 = vi0.mod(3);
 			const vi = vi0.sub(corner0).add(select$1(corner0.equal(0), uint$1(0), select$1(corner0.equal(1), uint$1(2), uint$1(1)))).toVar();
-			const px = float$1(0).toVar(), py = float$1(0).toVar(), zc = float$1(0).toVar(), nn = vec3$1(0).toVar();
+			const px = float$2(0).toVar(), py = float$2(0).toVar(), zc = float$2(0).toVar(), nn = vec3$2(0).toVar();
 			const cellIdx = vi.div(12), local = vi.mod(12), tri = local.div(3).toVar(), corner = local.mod(3).toVar();
 			const ci = int$1(cellIdx.mod(P.gw.sub(1))).toVar(), cj = int$1(cellIdx.div(P.gw.sub(1))).toVar();
 			const zq = [
@@ -2870,8 +2938,8 @@ function buildBake(S, a, gw, gh, out, thick, U) {
 							nn.assign(nrm.element(idx(fx, fy)).xyz);
 						});
 					});
-					px.assign(float$1(a).mul(P.cell));
-					py.assign(float$1(b).mul(P.cell));
+					px.assign(float$2(a).mul(P.cell));
+					py.assign(float$2(b).mul(P.cell));
 				});
 			}).ElseIf(nf.greaterThan(0).and(U.sil.notEqual(0)), () => {
 				const far = uint$1(0).toVar();
@@ -2892,14 +2960,14 @@ function buildBake(S, a, gw, gh, out, thick, U) {
 					3,
 					4,
 					5
-				].map(() => float$1(0).toVar()), ptsY = [
+				].map(() => float$2(0).toVar()), ptsY = [
 					0,
 					1,
 					2,
 					3,
 					4,
 					5
-				].map(() => float$1(0).toVar());
+				].map(() => float$2(0).toVar());
 				const src = [
 					0,
 					1,
@@ -2920,7 +2988,7 @@ function buildBake(S, a, gw, gh, out, thick, U) {
 				const filled = (k) => zq[k & 3].greaterThan(0);
 				for (let k = 0; k < 4; k++) {
 					If$1(filled(k), () => {
-						push(float$1(ci.add(CXs[k])).mul(P.cell), float$1(cj.add(CYs[k])).mul(P.cell), uint$1(k));
+						push(float$2(ci.add(CXs[k])).mul(P.cell), float$2(cj.add(CYs[k])).mul(P.cell), uint$1(k));
 					});
 					If$1(filled(k).notEqual(filled(k + 1)), () => {
 						const ex = [
@@ -2957,18 +3025,18 @@ function buildBake(S, a, gw, gh, out, thick, U) {
 				});
 			});
 			If$1(zc.lessThanEqual(0), () => {
-				oPos.element(vi0).assign(vec4$1(0));
-				oNrm.element(vi0).assign(vec4$1(0, 0, 1, 0));
+				oPos.element(vi0).assign(vec4$2(0));
+				oNrm.element(vi0).assign(vec4$2(0, 0, 1, 0));
 			}).Else(() => {
-				const clip = U.proj.mul(vec4$1(pixPos(px, py, zc), 1)).toVar();
+				const clip = U.proj.mul(vec4$2(pixPos(px, py, zc), 1)).toVar();
 				const ndc = clip.xy.div(clip.w).toVar();
-				const pv = vec3$1(ndc.x.mul(zc).div(P.focalX), ndc.y.mul(zc).div(P.focalY), zc.negate());
-				oPos.element(vi0).assign(vec4$1(U.invView.mul(vec4$1(pv, 1)).xyz, 1));
-				const qx = ndc.x.mul(.5).add(.5).mul(P.sizeX), qy = float$1(.5).sub(ndc.y.mul(.5)).mul(P.sizeY);
-				const st = max(int$1(1), int$1(P.cell.div(3))).toVar();
+				const pv = vec3$2(ndc.x.mul(zc).div(P.focalX), ndc.y.mul(zc).div(P.focalY), zc.negate());
+				oPos.element(vi0).assign(vec4$2(U.invView.mul(vec4$2(pv, 1)).xyz, 1));
+				const qx = ndc.x.mul(.5).add(.5).mul(P.sizeX), qy = float$2(.5).sub(ndc.y.mul(.5)).mul(P.sizeY);
+				const st = max$1(int$1(1), int$1(P.cell.div(3))).toVar();
 				const dims = ivec2$1(int$1(P.sizeX).sub(1), int$1(P.sizeY).sub(1));
 				const base = ivec2$1(int$1(qx), int$1(qy)).toVar();
-				const s = float$1(0).toVar();
+				const s = float$2(0).toVar();
 				Loop$1({
 					start: int$1(-3),
 					end: int$1(3),
@@ -2986,7 +3054,7 @@ function buildBake(S, a, gw, gh, out, thick, U) {
 						s.addAssign(textureLoad$1(thick, clamp$1(base.add(ivec2$1(x, y).mul(st)), ivec2$1(0, 0), dims), int$1(0)).r);
 					});
 				});
-				oNrm.element(vi0).assign(vec4$1(normalize$1(nn), s.div(49)));
+				oNrm.element(vi0).assign(vec4$2(normalize$2(nn), s.div(49)));
 			});
 		});
 	})().compute(out.capacity, [64]);
@@ -3232,6 +3300,61 @@ var ScreenSpaceMesh = class {
 		return out;
 	}
 };
+// src/water.ts
+var { uniform: uniform$1, vec2: vec2$1, vec3: vec3$1, vec4: vec4$1, float: float$1, max, min: min$1, pow, dot: dot$2, exp, mix, normalize: normalize$1, reflect, smoothstep, varying, screenUV, screenSize, viewportSharedTexture, positionWorld, cameraPosition, cameraViewMatrix, cameraWorldMatrix, positionViewDirection, sRGBTransferEOTF, sRGBTransferOETF } = TSL;
+/** the app's analytic sky (display values): horizon to zenith, ground below, and a sun */
+function appSky(d, sun) {
+	const up = max(d.y, 0);
+	const sky = mix(vec3$1(.8, .86, .92), vec3$1(.22, .42, .78), pow(up, .6));
+	const c = mix(vec3$1(.32, .3, .27), sky, smoothstep(-.03, .03, d.y));
+	const s = max(dot$2(d, sun), 0);
+	return c.add(vec3$1(1, .95, .85).mul(pow(s, 900).mul(8).add(pow(s, 12).mul(.18))));
+}
+/**
+* Screen-space water after the app. Tune it with the uniforms; replace the sky with `sky`
+* (a function of the world reflection direction returning a display-space colour).
+*/
+var FluidWaterMaterial = class extends MeshBasicNodeMaterial {
+	isFluidWaterMaterial = true;
+	/** absorption per metre of thickness (r, g, b); the app's (4.5, 1.6, 0.9) × 2.5 */
+	absorption = uniform$1(new Vector3(11.25, 4, 2.25));
+	/** in-scattered colour where the water is thick (display values) */
+	scatter = uniform$1(new Vector3(.03, .16, .24));
+	/** refraction offset in screen heights per metre of thickness (app 0.06) */
+	refraction = uniform$1(.06);
+	/** sun direction in world space (towards the sun), for the highlight and the default sky */
+	sun = uniform$1(new Vector3(.4, .8, .35).normalize());
+	/** reflected environment: (direction in world) => display-space colour; default: the app's sky */
+	sky;
+	constructor() {
+		super({
+			transparent: true,
+			depthWrite: false
+		});
+		this.blending = NormalBlending;
+		this.toneMapped = false;
+	}
+	/** builds the colour from the surface's per-vertex inputs (FluidSurface calls this) */
+	setInputs(inputs) {
+		const n = normalize$1(varying(inputs.normalView, "vWaterN"));
+		const th = varying(inputs.thickness, "vWaterT");
+		const V = positionViewDirection;
+		const ndv = max(dot$2(n, V), 0);
+		const F = float$1(.02).add(float$1(.98).mul(pow(float$1(1).sub(ndv), 5)));
+		const nW = cameraWorldMatrix.mul(vec4$1(n, 0)).xyz;
+		const vW = normalize$1(positionWorld.sub(cameraPosition));
+		const refl = (this.sky ?? appSky)(reflect(vW, nW), this.sun);
+		const off = vec2$1(n.x.mul(screenSize.y.div(screenSize.x)), n.y.negate()).mul(this.refraction).mul(min$1(th, 1));
+		const refr = sRGBTransferOETF(viewportSharedTexture(screenUV.add(off)).rgb);
+		const Tr = exp(this.absorption.negate().mul(th));
+		const water = refr.mul(Tr).add(this.scatter.mul(float$1(1).sub(Tr)));
+		const spec = pow(max(dot$2(n, normalize$1(normalize$1(cameraViewMatrix.mul(vec4$1(this.sun, 0)).xyz).add(V))), 0), 400).mul(3);
+		const col = mix(water, refl, F).add(spec);
+		this.colorNode = sRGBTransferEOTF(col.max(0));
+		this.opacityNode = float$1(1);
+		this.needsUpdate = true;
+	}
+};
 // src/surface.ts
 var BAKE_WGSL = SSM_MESH_WGSL.replace("@vertex fn vsMesh(@builtin(vertex_index) vi: u32) -> MV", "fn vsMesh(vi: u32) -> MV").replace(/struct MO[\s\S]*$/, "") + `
 @group(0) @binding(5) var<storage, read_write> outPos: array<vec4f>;
@@ -3277,7 +3400,7 @@ var FluidSurface = class extends Mesh {
 	ssm;
 	radiusRel;
 	/** multiplies the measured water thickness (the absorption) */
-	thicknessScale = uniform$4(1);
+	thicknessScale = uniform$5(1);
 	/** the current per-vertex inputs (recreated when the mesh grows: use look() to stay in step) */
 	inputs;
 	lookFn;
@@ -3310,10 +3433,10 @@ var FluidSurface = class extends Mesh {
 	m = new Matrix4();
 	clearTmp = new Color();
 	tslBake;
-	uProj = uniform$4(new Matrix4());
-	uInvView = uniform$4(new Matrix4());
-	uSil = uniform$4(1);
-	uNVerts = uniform$4(0, "uint");
+	uProj = uniform$5(new Matrix4());
+	uInvView = uniform$5(new Matrix4());
+	uSil = uniform$5(1);
+	uNVerts = uniform$5(0, "uint");
 	/** whether the node passes run in TSL (see FluidSurfaceOptions.passes); switchable at run time */
 	tslPasses;
 	rawRT;
@@ -3328,7 +3451,13 @@ var FluidSurface = class extends Mesh {
 			4,
 			2.25
 		];
-		const mat = o.material ?? new MeshPhysicalNodeMaterial({
+		let mat = o.material;
+		if (!mat && o.water !== "physical") {
+			const w = new FluidWaterMaterial();
+			w.absorption.value.set(ab[0], ab[1], ab[2]);
+			mat = w;
+		}
+		mat ??= new MeshPhysicalNodeMaterial({
 			color: new Color(o.color ?? 0xffffff),
 			roughness: .04,
 			metalness: 0,
@@ -3516,12 +3645,12 @@ var FluidSurface = class extends Mesh {
 		this.geometry = geo;
 		const pos = storage$4(this.posAttr, "vec4", n).toReadOnly().element(vertexIndex);
 		const nrm = storage$4(this.nrmAttr, "vec4", n).toReadOnly().element(vertexIndex);
-		const raw = float$4(nrm.w);
+		const raw = float$5(nrm.w);
 		this.inputs = {
 			thickness: raw.mul(this.thicknessScale),
 			thicknessRaw: raw,
-			normalView: vec3$4(nrm.x, nrm.y, nrm.z),
-			positionTank: vec3$4(pos.x, pos.y, pos.z)
+			normalView: vec3$5(nrm.x, nrm.y, nrm.z),
+			positionTank: vec3$5(pos.x, pos.y, pos.z)
 		};
 		this.applyNodes();
 	}
@@ -3530,6 +3659,7 @@ var FluidSurface = class extends Mesh {
 		m.positionNode = this.inputs.positionTank;
 		m.normalNode = this.inputs.normalView;
 		if ("thicknessNode" in m || m.isMeshPhysicalNodeMaterial) m.thicknessNode = this.inputs.thickness;
+		if (m.isFluidWaterMaterial) m.setInputs(this.inputs);
 		this.lookFn?.(this.inputs, m);
 		m.needsUpdate = true;
 	}
@@ -3555,8 +3685,25 @@ var FluidSurface = class extends Mesh {
 		this.applyNodes();
 		return this;
 	}
-	/** absorption per metre (r, g, b), on the default physical material */
+	/**
+	* Colour by depth: water `metres` thick gets the full colour (the app's deep-tank blue at 0.4 m).
+	* Sets the absorption to hue / metres per metre; hue defaults to the app's (4.5, 1.6, 0.9). Use
+	* it for shallow water: 16 cm over pale stone wants setColorDepth(0.16) or so.
+	*/
+	setColorDepth(metres, hue = [
+		4.5,
+		1.6,
+		.9
+	]) {
+		const k = 1 / Math.max(metres, .001);
+		return this.setAbsorption(hue[0] * k, hue[1] * k, hue[2] * k);
+	}
+	/** absorption per metre of thickness (r, g, b): transmittance exp(-absorption × thickness), on the default water (either kind) */
 	setAbsorption(r, g, b) {
+		if (this.material.isFluidWaterMaterial) {
+			this.material.absorption.value.set(r, g, b);
+			return this;
+		}
 		const m = this.material;
 		m.attenuationColor?.setRGB(Math.exp(-r), Math.exp(-g), Math.exp(-b));
 		if (m.attenuationDistance !== void 0) m.attenuationDistance = 1;
@@ -3567,8 +3714,20 @@ var FluidSurface = class extends Mesh {
 	}
 	/** called after the targets were reallocated (FluidFoam rebinds the depth texture) */
 	onResize;
+	/**
+	* Cameras that run the screen-space passes. null (default): every camera except CubeCamera faces
+	* (reflection / light probes). Other cameras draw the last mesh as it is: it lives in tank space,
+	* so it still looks right from nearby views, just a frame old and shaped for the main view.
+	* Set e.g. `surface.cameras = [camera]` when you render the scene from other cameras too.
+	*/
+	cameras = null;
+	/** whether this camera runs the passes (see `cameras`) */
+	runsPasses(camera) {
+		if (this.cameras) return this.cameras.includes(camera);
+		return camera.parent?.type !== "CubeCamera";
+	}
 	onBeforeRender = (_r, _s, camera) => {
-		this.update(camera);
+		if (this.runsPasses(camera)) this.update(camera);
 	};
 	/** Runs the per-camera passes. Called by three.js before drawing the mesh. */
 	update(camera) {
@@ -3754,21 +3913,21 @@ var FluidFoam = class extends Sprite {
 		const r = radiusRel * fluid.spacing;
 		const q = storage$4(fluid.positions, "vec4", n).toReadOnly().element(instanceIndex$2);
 		const foam = storage$4(fluid.foam, "float", n).toReadOnly().element(instanceIndex$2);
-		const p = vec3$4(q.x, q.y, q.z);
-		const eye = modelWorldMatrixInverse.mul(vec4$4(cameraPosition, 1)).xyz;
+		const p = vec3$5(q.x, q.y, q.z);
+		const eye = modelWorldMatrixInverse.mul(vec4$5(cameraPosition$1, 1)).xyz;
 		mat.positionNode = p.add(eye.sub(p).normalize().mul(1.5 * r));
-		const depthTex = texture(surface.depthTexture, screenUV);
+		const depthTex = texture(surface.depthTexture, screenUV$1);
 		surface.onResize = () => {
 			depthTex.value = surface.depthTexture;
 		};
-		const ez = modelViewMatrix.mul(vec4$4(p, 1)).z.negate();
+		const ez = modelViewMatrix.mul(vec4$5(p, 1)).z.negate();
 		const fz = depthTex.r;
-		const vis = fz.greaterThan(0).select(float$4(1).sub(smoothstep(r, 4 * r, ez.sub(r).sub(fz))), float$4(1));
-		mat.scaleNode = float$4(r * 2.2 * 2);
-		const a = smoothstep(.2, .7, foam).mul(float$4(1).sub(smoothstep(.8, .95, q.w))).mul(q.w.greaterThanEqual(.3).select(1, 0));
+		const vis = fz.greaterThan(0).select(float$5(1).sub(smoothstep$1(r, 4 * r, ez.sub(r).sub(fz))), float$5(1));
+		mat.scaleNode = float$5(r * 2.2 * 2);
+		const a = smoothstep$1(.2, .7, foam).mul(float$5(1).sub(smoothstep$1(.8, .95, q.w))).mul(q.w.greaterThanEqual(.3).select(1, 0));
 		const d = uv().sub(.5).mul(2);
 		const r2 = d.dot(d);
-		const w = float$4(1).sub(r2).max(0).pow(2);
+		const w = float$5(1).sub(r2).max(0).pow(2);
 		super(mat);
 		this.inputs = {
 			amount: a,
@@ -3790,7 +3949,7 @@ var FluidFoam = class extends Sprite {
 	look(fn) {
 		const m = this.material, i = this.inputs;
 		m.blending = AdditiveBlending;
-		m.colorNode = vec4$4(.95, .97, 1, 1);
+		m.colorNode = vec4$5(.95, .97, 1, 1);
 		m.opacityNode = i.amount.mul(i.falloff).mul(i.visibility).mul(.35);
 		fn?.(i, m);
 		m.needsUpdate = true;
@@ -4257,28 +4416,10 @@ var Caustics = class {
 		if (q.has("cc")) this.cellPx = Number(q.get("cc"));
 		if (q.has("ci")) this.iterations = Number(q.get("ci"));
 		if (q.has("cw")) this.lightWidth = Number(q.get("cw"));
-		this.L = norm(lightDir);
-		this.u = norm(cross([
-			0,
-			1,
-			0
-		], this.L));
-		this.v = cross(this.L, this.u);
-		const corners = [];
-		for (const x of [0, box[0]]) for (const y of [0, box[1]]) for (const z of [0, box[2]]) corners.push([
-			x,
-			y,
-			z
-		]);
-		const as = corners.map((c) => dot(c, this.u)), bs = corners.map((c) => dot(c, this.v)), ss = corners.map((c) => dot(c, this.L));
-		const pad = .05;
-		this.o = [Math.min(...as) - pad, Math.min(...bs) - pad];
-		this.ext = [Math.max(...as) - this.o[0] + pad, Math.max(...bs) - this.o[1] + pad];
-		this.sMax = Math.max(...ss) + pad;
-		this.sRange = this.sMax - Math.min(...ss) + pad;
+		this.box = box;
+		this.frame(lightDir);
 		this.lsize = [this.lightWidth, Math.round(this.lightWidth * this.ext[1] / this.ext[0])];
 		this.nodes = [Math.ceil(this.lsize[0] / this.cellPx) + 1, Math.ceil(this.lsize[1] / this.cellPx) + 1];
-		if (!(this.L[0] > 0 && this.L[2] > 0)) throw new Error("caustics: the wall unfolding assumes light from +x, +z");
 		this.fsize = [Math.round((box[0] + box[1]) * this.floorRes), Math.round((box[2] + box[1]) * this.floorRes)];
 		const backend = device ? renderer?.backend : void 0;
 		if (renderer) {
@@ -4459,6 +4600,61 @@ var Caustics = class {
 			buf(2, this.hits)
 		]);
 	}
+	box;
+	/** mirroring in x / z (1 = mirrored): the passes always see the light from +x, +z */
+	flip = [0, 0];
+	/** the light frame (L, u, v) and the tank's light-space bounds; the light comes from +x, +z after mirroring */
+	frame(dir) {
+		const box = this.box;
+		this.flip = [dir[0] < 0 ? 1 : 0, dir[2] < 0 ? 1 : 0];
+		const m = [
+			Math.max(Math.abs(dir[0]), .001),
+			dir[1],
+			Math.max(Math.abs(dir[2]), .001)
+		];
+		this.L = norm(m);
+		this.u = norm(cross([
+			0,
+			1,
+			0
+		], this.L));
+		this.v = cross(this.L, this.u);
+		const corners = [];
+		for (const x of [0, box[0]]) for (const y of [0, box[1]]) for (const z of [0, box[2]]) corners.push([
+			x,
+			y,
+			z
+		]);
+		const as = corners.map((c) => dot(c, this.u)), bs = corners.map((c) => dot(c, this.v)), ss = corners.map((c) => dot(c, this.L));
+		const pad = .05;
+		this.o = [Math.min(...as) - pad, Math.min(...bs) - pad];
+		this.ext = [Math.max(...as) - this.o[0] + pad, Math.max(...bs) - this.o[1] + pad];
+		this.sMax = Math.max(...ss) + pad;
+		this.sRange = this.sMax - Math.min(...ss) + pad;
+		if (this.lsize) {
+			const want = this.lsize[1] / this.lsize[0];
+			if (this.ext[1] / this.ext[0] < want) {
+				const e = this.ext[0] * want;
+				this.o[1] -= (e - this.ext[1]) / 2;
+				this.ext[1] = e;
+			} else {
+				const e = this.ext[1] / want;
+				this.o[0] -= (e - this.ext[0]) / 2;
+				this.ext[0] = e;
+			}
+		}
+	}
+	/**
+	* Points the light (direction towards the light, tank space). Any direction with y > 0 works;
+	* returns false (and changes nothing) when it can't be used: light from below, or a mirrored
+	* light on the WGSL reference passes.
+	*/
+	setLight(dir) {
+		if (!(dir[1] > .001)) return false;
+		if ((dir[0] < 0 || dir[2] < 0) && !(this.tslRaster && this.scenes)) return false;
+		this.frame(dir);
+		return true;
+	}
 	writeParams(radius, spray) {
 		const mk = (dx, dy) => {
 			const b = /* @__PURE__ */ new ArrayBuffer(128), f = new Float32Array(b), u = new Uint32Array(b), i = new Int32Array(b);
@@ -4514,6 +4710,7 @@ var Caustics = class {
 			]) c[k].value.fromArray(this[k]);
 			c.box.value.fromArray(this.sim.box);
 			const sp = this.cellPx * this.ext[0] / this.lsize[0] * this.floorRes / Math.max(this.L[1], .2);
+			this.scenes.flip.value.fromArray(this.flip);
 			Object.assign(this.scenes.radius, { value: radius });
 			Object.assign(this.scenes.sMax, { value: this.sMax });
 			Object.assign(this.scenes.sRange, { value: this.sRange });
@@ -4629,7 +4826,9 @@ var Caustics = class {
 * The map is copied into a three.js texture each frame; `factor(positionWorld)` gives the relative
 * irradiance (1 = unchanged) for any receiver material:
 *   floorMaterial.colorNode = color(0x777766).mul(caustics.factor(positionWorld));
-* The light comes from +x, +z in tank space (a restriction of the map's wall unfolding).
+* The light can come from any direction above the horizon, in tank space; change it any frame with
+* `setLightDirection(v)` or follow a DirectionalLight with `followLight(light)`. A direction that
+* can't be used (light from below) warns once and turns the caustics off until a usable one is set.
 */
 var FluidCaustics = class {
 	renderer;
@@ -4638,12 +4837,21 @@ var FluidCaustics = class {
 	/** the caustic map: the caustics' own render target texture, or a DataTexture copied into each frame (WGSL solver) */
 	map;
 	/** 0 off … 1 full */
-	strength = uniform$4(1);
+	strength = uniform$5(1);
 	enabled = true;
 	/** optional GPU timing (benchmarks): 'caustics.depth', 'caustics.nodes' (the splat pass is untimed) */
 	profiler;
-	toTank = uniform$4(new Matrix4());
-	light;
+	toTank = uniform$5(new Matrix4());
+	light = [
+		0,
+		1,
+		0
+	];
+	usable = true;
+	warned = false;
+	/** a DirectionalLight (or any light with a target) to follow each update(); see followLight */
+	follow;
+	flip = uniform$5(new Vector2());
 	target;
 	/** 2 = photon splats (the default), 1 = caustic mesh */
 	mode = 2;
@@ -4655,12 +4863,7 @@ var FluidCaustics = class {
 		this.renderer = renderer;
 		this.fluid = fluid;
 		this.caustics = new Caustics(fluid.wgsl ? fluid.device : void 0, fluid.sim, lightDir, fluid.tsl ? renderer : void 0, fluid.tsl?.buffers.attrs.pos);
-		const l = Math.hypot(...lightDir);
-		this.light = [
-			lightDir[0] / l,
-			lightDir[1] / l,
-			lightDir[2] / l
-		];
+		this.setLightDirection(lightDir);
 		const [w, h] = this.caustics.fsize;
 		if (this.caustics.mapRT) this.map = this.caustics.mapRT.texture;
 		else {
@@ -4670,9 +4873,54 @@ var FluidCaustics = class {
 			this.map = m;
 		}
 	}
+	/**
+	* Direction towards the light in tank space (the tank's own frame; world space for an unrotated
+	* tank). Cheap: call it every frame if the light moves. Returns false (with one warning) when the
+	* direction can't be used; the caustics are then off until a usable direction is set.
+	*/
+	setLightDirection(dir) {
+		const d = Array.isArray(dir) ? dir : [
+			dir.x,
+			dir.y,
+			dir.z
+		];
+		const l = Math.hypot(...d) || 1;
+		const n = [
+			d[0] / l,
+			d[1] / l,
+			d[2] / l
+		];
+		if (n[0] === this.light[0] && n[1] === this.light[1] && n[2] === this.light[2] && this.usable) return true;
+		this.usable = this.caustics.setLight(n);
+		if (!this.usable) {
+			if (!this.warned) console.warn(`FluidCaustics: light direction (${n.map((x) => x.toFixed(2)).join(", ")}) unsupported (light from below${this.fluid.wgsl ? ", or mirrored on the WGSL passes" : ""}); caustics off`);
+			this.warned = true;
+			return false;
+		}
+		this.light = [
+			this.caustics.flip[0] ? -n[0] : n[0],
+			n[1],
+			this.caustics.flip[1] ? -n[2] : n[2]
+		];
+		this.flip.value.set(this.caustics.flip[0], this.caustics.flip[1]);
+		return true;
+	}
+	/**
+	* Follow a light each update(): a DirectionalLight (from its position towards its target) or any
+	* Object3D (its world position, seen from the tank's origin). Pass null to stop.
+	*/
+	followLight(light) {
+		this.follow = light ?? void 0;
+		return this;
+	}
 	/** a world position in tank space (TSL) */
 	tankPosition(positionWorld) {
-		return this.toTank.mul(vec4$4(positionWorld, 1)).xyz;
+		return this.toTank.mul(vec4$5(positionWorld, 1)).xyz;
+	}
+	/** tank position mirrored like the caustic map (the light seen from +x, +z) */
+	mapPosition(positionWorld) {
+		const b = this.fluid.sim.box, p = this.tankPosition(positionWorld);
+		return vec3$5(mix$3(p.x, float$5(b[0]).sub(p.x), this.flip.x), p.y, mix$3(p.z, float$5(b[2]).sub(p.z), this.flip.y));
 	}
 	/** relative irradiance at a world position: the floor inside the tank footprint, else 1 */
 	/** 1 where `factor` applies (tank floor footprint), else 0; for debugging */
@@ -4681,25 +4929,30 @@ var FluidCaustics = class {
 		const p = this.tankPosition(positionWorld);
 		return p.x.greaterThan(0).and(p.z.greaterThan(0)).and(p.x.lessThan(box[0])).and(p.z.lessThan(box[2])).and(p.y.lessThan(.05)).select(1, 0);
 	}
+	/**
+	* Relative irradiance (1 = unchanged) at a world position. receiver 'floor': the tank floor;
+	* 'wallX0' / 'wallZ0': the x / z wall the light falls on (x = 0 for light from +x, x = box.x for
+	* light from −x; elsewhere 1).
+	*/
 	factor(positionWorld, receiver = "floor") {
 		const box = this.fluid.sim.box;
-		const p = this.tankPosition(positionWorld);
+		const p = this.mapPosition(positionWorld);
 		const h = box[1];
 		const L = this.light;
 		let u, inside, scale;
 		if (receiver === "floor") {
-			u = vec2$3(p.x, p.z);
+			u = vec2$4(p.x, p.z);
 			inside = p.x.greaterThan(0).and(p.z.greaterThan(0)).and(p.x.lessThan(box[0])).and(p.z.lessThan(box[2])).and(p.y.lessThan(.05));
 			scale = 1;
 		} else {
 			const e2 = .025;
-			u = receiver === "wallX0" ? vec2$3(p.y.negate(), p.z.max(e2)) : vec2$3(p.x.max(e2), p.y.negate());
-			inside = p.y.greaterThan(0).and(p.y.lessThan(h));
+			u = receiver === "wallX0" ? vec2$4(p.y.negate(), p.z.max(e2)) : vec2$4(p.x.max(e2), p.y.negate());
+			inside = p.y.greaterThan(0).and(p.y.lessThan(h)).and(receiver === "wallX0" ? p.x.lessThan(.05) : p.z.lessThan(.05));
 			scale = L[1] / Math.max(receiver === "wallX0" ? L[0] : L[2], .05);
 		}
-		const t = u.add(h).div(vec2$3(box[0] + h, box[2] + h));
+		const t = u.add(h).div(vec2$4(box[0] + h, box[2] + h));
 		const c = texture(this.map, t).r.mul(scale);
-		return inside.select(mix$1(float$4(1), c, this.strength), float$4(1));
+		return inside.select(mix$3(float$5(1), c, this.strength), float$5(1));
 	}
 	/** Call once per frame after `fluid.step()` (the frame is FluidSimulation.frame). */
 	update(frame = this.fluid.frame) {
@@ -4707,7 +4960,18 @@ var FluidCaustics = class {
 			frame.updateWorldMatrix(true, false);
 			this.toTank.value.copy(frame.matrixWorld).invert();
 		}
-		if (!this.enabled) {
+		if (this.follow) {
+			const f = this.follow;
+			f.updateWorldMatrix(true, false);
+			const a = new Vector3().setFromMatrixPosition(f.matrixWorld);
+			if (f.target) {
+				f.target.updateWorldMatrix(true, false);
+				a.sub(new Vector3().setFromMatrixPosition(f.target.matrixWorld));
+			}
+			if (frame) a.transformDirection(this.toTank.value);
+			this.setLightDirection(a);
+		}
+		if (!this.enabled || !this.usable) {
 			this.strength.value = 0;
 			return;
 		}
@@ -4899,6 +5163,6 @@ var Profiler = class {
 		return true;
 	}
 };
-export { FluidCaustics, FluidFoam, FluidQuality, FluidSimulation, FluidSpheres, FluidSurface, FluidUnsupportedError, Profiler };
+export { FluidCaustics, FluidFoam, FluidQuality, FluidSimulation, FluidSpheres, FluidSurface, FluidUnsupportedError, FluidWaterMaterial, Profiler, appSky };
 
 //# sourceMappingURL=index.js.map

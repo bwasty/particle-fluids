@@ -9,6 +9,8 @@ export interface SimOptions {
         o: Vec3;
         s: Vec3;
     }[];
+    /** keep only lattice points where this is true (tank space); the spacing is refitted to the count */
+    fillMask?: (x: number, y: number, z: number) => boolean;
     substeps: number;
     iterations: number;
     /** grid cells per kernel radius h (1 or 2); 2 = cells of h/2, searched 5×5×5: fewer candidates */

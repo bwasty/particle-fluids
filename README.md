@@ -1,4 +1,4 @@
-# particle-fluids for three.js ![version](https://img.shields.io/badge/version-0.1.1-blue.svg?style=flat) ![three.js](https://img.shields.io/badge/three.js-WebGPURenderer%20r187%2B-blue.svg?style=flat) ![WebGPU](https://img.shields.io/badge/WebGPU-only-lightgrey.svg?style=flat)
+# particle-fluids for three.js ![version](https://img.shields.io/badge/version-0.2.0-blue.svg?style=flat) ![three.js](https://img.shields.io/badge/three.js-WebGPURenderer%20r187%2B-blue.svg?style=flat) ![WebGPU](https://img.shields.io/badge/WebGPU-only-lightgrey.svg?style=flat)
 
 Real-time particle liquids for three.js `WebGPURenderer`: a position-based fluid simulated on the GPU,
 drawn into your own scene as a lit three.js mesh, with foam and caustics. Everything runs in TSL through
@@ -16,17 +16,17 @@ Releases are git tags on this repository ([changelog](https://github.com/bwasty/
 installs it directly:
 
 ```bash
-npm install three github:bwasty/particle-fluids#three-v0.1.1
+npm install three github:bwasty/particle-fluids#three-v0.2.0
 ```
 
-or in `package.json`: `"particle-fluids-three": "github:bwasty/particle-fluids#three-v0.1.1"`.
+or in `package.json`: `"particle-fluids-three": "github:bwasty/particle-fluids#three-v0.2.0"`.
 `three` (r187 or later) is a peer dependency. Without a bundler, use an import map:
 
 ```html
 <script type="importmap">{ "imports": {
   "three/webgpu": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
   "three/tsl": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js",
-  "particle-fluids-three": "https://cdn.jsdelivr.net/gh/bwasty/particle-fluids@three-v0.1.1/dist/index.js"
+  "particle-fluids-three": "https://cdn.jsdelivr.net/gh/bwasty/particle-fluids@three-v0.2.0/dist/index.js"
 } }</script>
 ```
 
@@ -38,14 +38,17 @@ import { positionWorld } from 'three/tsl';
 import { FluidSimulation, FluidSurface, FluidFoam, FluidCaustics } from 'particle-fluids-three';
 
 const renderer = new THREE.WebGPURenderer({ antialias: true });
-await renderer.init();
+await renderer.init(); // first: isSupported() and create() look at the initialised backend
 if (!(await FluidSimulation.isSupported(renderer))) { /* WebGL2 fallback: show something else */ }
 
-// a 2 x 1.4 x 1 m tank (metres, y up); tank space spans [0, box]
+// a 2 x 1.4 x 1 m tank (metres, y up); tank space spans [0, box]. create() is async.
 const fluid = await FluidSimulation.create(renderer, { count: 32768, box: [2, 1.4, 1] });
+// fluid.count is the actual count (the nearest lattice, e.g. 31,450); fluid.spacing the particle
+// spacing in metres (here about 2.9 cm)
 const water = new FluidSurface(renderer, fluid);      // a THREE.Mesh: add it to your scene
 const foam = new FluidFoam(fluid, water);
-const caustics = new FluidCaustics(renderer, fluid, [0.4, 0.8, 0.35]); // light direction
+const caustics = new FluidCaustics(renderer, fluid, [0.4, 0.8, 0.35]); // towards the light, tank space
+caustics.followLight(sunLight);                       // or setLightDirection(v) any frame
 scene.add(water, foam);
 
 floorMaterial.colorNode = baseColor.mul(caustics.factor(positionWorld)); // caustics on your own floor
@@ -107,6 +110,14 @@ water.setMaterial(slime, (i, m) => {
 });
 ```
 
+Shallow water: the default colour is tuned for a tank about 0.4 m deep, so a few centimetres of water
+over a pale floor look almost clear. Set the depth that should get the full colour:
+
+```ts
+water.setColorDepth(0.16);        // 16 cm of water is fully blue; absorption = hue / depth per metre
+water.setAbsorption(28, 10, 5.6); // the same, in physical units: per metre of thickness (r, g, b)
+```
+
 Rules:
 - The library owns `positionNode` and `normalNode`. It sets `thicknessNode` before your look runs, so you may replace it.
 - A look runs again when the mesh is reallocated (a resize can grow it). Build your nodes inside it rather than keeping them.
@@ -132,9 +143,41 @@ fluid.addSdfCollider((position, time) =>
 
 Adding or removing one recompiles the solver, so do it on setup or on a toggle, not every frame.
 
+A pump (a jet) is built in. Its fields are uniforms, so change them any frame:
+
+```ts
+const jet = fluid.addJet({ position: [0.8, 0, 0.8], direction: [0, 1, 0], radius: 0.07, length: 0.2, speed: 3 });
+jet.speed.value = 4; // m/s along direction, inside the jet's cylinder
+jet.remove();
+```
+
+## Round tanks
+
+`shape: 'cylinder'` makes a vertical round tank of radius `min(box.x, box.z) / 2`, centred in the box.
+It adds the wall as an SDF collider and trims the starting water to the circle, keeping the count near
+`count`:
+
+```ts
+const fluid = await FluidSimulation.create(renderer, {
+  count: 32768, box: [2.1, 1.6, 2.1], shape: 'cylinder',
+  blocks: [{ o: [0, 0, 0], s: [2.1, 0.25, 2.1] }], // fill the box's footprint; only the disc is kept
+});
+```
+
+For any other container, add its SDF with `addSdfCollider` and pass the same shape as
+`fillMask: (x, y, z) => inside` (tank space) so the starting water fits it.
+
+## Several cameras
+
+The surface's screen-space passes run in `onBeforeRender`, once per camera that draws it. By
+default every camera runs them except CubeCamera faces (reflection or light probes), which draw the
+last mesh as it is. If you render the scene from other cameras too (a minimap, a mirror, a portal),
+name the one that runs the passes: `water.cameras = [camera]`.
+
 ## Requirements and limits
 
-- three.js `WebGPURenderer`, r187 or later, on WebGPU. No WebGL2 fallback: check `FluidSimulation.isSupported()`.
+- three.js `WebGPURenderer`, r187 or later, on WebGPU. No WebGL2 fallback: `await renderer.init()`, then check `await FluidSimulation.isSupported(renderer)`. `create()` throws `FluidUnsupportedError` otherwise.
+- Caustics need a light above the horizon; a light from below warns once and turns them off until it rises.
 - 16k–64k particles is the useful range; 32k runs a frame in about 10 ms on an Apple-silicon laptop.
 - Known: small stair-steps along the water's outline; settled water keeps faint ripples.
 

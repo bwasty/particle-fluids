@@ -9,7 +9,9 @@ type V3 = [number, number, number];
  * The map is copied into a three.js texture each frame; `factor(positionWorld)` gives the relative
  * irradiance (1 = unchanged) for any receiver material:
  *   floorMaterial.colorNode = color(0x777766).mul(caustics.factor(positionWorld));
- * The light comes from +x, +z in tank space (a restriction of the map's wall unfolding).
+ * The light can come from any direction above the horizon, in tank space; change it any frame with
+ * `setLightDirection(v)` or follow a DirectionalLight with `followLight(light)`. A direction that
+ * can't be used (light from below) warns once and turns the caustics off until a usable one is set.
  */
 export declare class FluidCaustics {
     private renderer;
@@ -24,15 +26,44 @@ export declare class FluidCaustics {
     profiler?: Profiler;
     private toTank;
     private light;
+    private usable;
+    private warned;
+    /** a DirectionalLight (or any light with a target) to follow each update(); see followLight */
+    private follow?;
+    private flip;
     private target?;
     /** 2 = photon splats (the default), 1 = caustic mesh */
     mode: 1 | 2;
     constructor(renderer: WebGPURenderer, fluid: FluidSimulation, lightDir?: V3);
+    /**
+     * Direction towards the light in tank space (the tank's own frame; world space for an unrotated
+     * tank). Cheap: call it every frame if the light moves. Returns false (with one warning) when the
+     * direction can't be used; the caustics are then off until a usable direction is set.
+     */
+    setLightDirection(dir: V3 | {
+        x: number;
+        y: number;
+        z: number;
+    }): boolean;
+    /**
+     * Follow a light each update(): a DirectionalLight (from its position towards its target) or any
+     * Object3D (its world position, seen from the tank's origin). Pass null to stop.
+     */
+    followLight(light: (Object3D & {
+        target?: Object3D;
+    }) | null): this;
     /** a world position in tank space (TSL) */
     tankPosition(positionWorld: Node): Node<"vec3">;
+    /** tank position mirrored like the caustic map (the light seen from +x, +z) */
+    private mapPosition;
     /** relative irradiance at a world position: the floor inside the tank footprint, else 1 */
     /** 1 where `factor` applies (tank floor footprint), else 0; for debugging */
     insideNode(positionWorld: Node): Node<"float">;
+    /**
+     * Relative irradiance (1 = unchanged) at a world position. receiver 'floor': the tank floor;
+     * 'wallX0' / 'wallZ0': the x / z wall the light falls on (x = 0 for light from +x, x = box.x for
+     * light from −x; elsewhere 1).
+     */
     factor(positionWorld: Node, receiver?: 'floor' | 'wallX0' | 'wallZ0'): Node<"float">;
     /** Call once per frame after `fluid.step()` (the frame is FluidSimulation.frame). */
     update(frame?: Object3D | null): void;
