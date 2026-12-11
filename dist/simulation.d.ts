@@ -1,4 +1,4 @@
-import { StorageInstancedBufferAttribute, Vector3 } from 'three/webgpu';
+import { Group, StorageInstancedBufferAttribute, Vector3 } from 'three/webgpu';
 import type { Object3D } from 'three/webgpu';
 import type { WebGPURenderer } from 'three/webgpu';
 import { Sim, type Vec3 } from './sim';
@@ -42,9 +42,17 @@ export interface FluidSimulationOptions {
     /**
      * The container: 'box' (default) the tank's walls; 'cylinder' a vertical round tank of radius
      * min(box.x, box.z) / 2 centred in the box. It adds the matching SDF collider (TSL solver) and
-     * trims the initial water to the circle.
+     * trims the initial water to the circle. `{ cylinder: { radius, height, depth } }` derives the box
+     * (2·radius + 2 cm wide, `height` tall, default 2·radius) and, without `blocks`, fills it `depth`
+     * metres deep (default 0.3 × height).
      */
-    shape?: 'box' | 'cylinder';
+    shape?: 'box' | 'cylinder' | {
+        cylinder: {
+            radius: number;
+            height?: number;
+            depth?: number;
+        };
+    };
     /**
      * Keep only initial particles where fillMask(x, y, z) is true (tank space), e.g. inside your own
      * SDF domain. The spacing is refitted so the count stays near `count`.
@@ -115,6 +123,15 @@ export declare class FluidSimulation {
      * Colliders and gravity are converted into it every step. Without it, the tank is at the origin.
      */
     frame: Object3D | null;
+    /** the floor centre in tank space, (box.x / 2, 0, box.z / 2): the axis of a cylinder tank */
+    get center(): Vec3;
+    /**
+     * A frame whose origin is the tank's floor centre: returns an outer group to place in your scene
+     * (put it where the middle of the tank floor should be) and makes its inner child `fluid.frame`.
+     * Add the surface and foam to `fluid.frame`. Forces, SDFs and jets still take tank space (corner
+     * at 0; `fluid.center` is the middle).
+     */
+    centeredFrame(): Group;
     /** gravity in world space (m/s²); rotated into the tank frame, so a tilted tank sloshes */
     gravity: Vector3;
     private colliders;

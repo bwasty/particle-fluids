@@ -3,6 +3,19 @@
 All notable changes to `particle-fluids-three`. Versions are git tags `three-v<version>` on
 https://github.com/bwasty/particle-fluids (branch `three-dist` holds the built packages).
 
+## 0.3.0
+
+- Particle count with `shape` / `fillMask` is now exactly `count`: the refit takes the smallest lattice
+  at or above it and thins the top layer evenly (it could miss by 9%, e.g. 35,766 for 32,768). Plain
+  box fills are unchanged.
+- `shape: { cylinder: { radius, height, depth } }`: the library derives the box and the starting water.
+  `shape: 'cylinder'` with your own box and blocks still works.
+- `fluid.centeredFrame()`: a scene group whose origin is the middle of the tank floor (it sets
+  `fluid.frame` to its inner child), and `fluid.center`, the floor's middle in tank space.
+- Docs: `caustics.followLight()` uses only the light's direction (position − target), never its position.
+- Timing: the demo's `?water=flat` and `?surface=0` A/B switches, and three.js's compute GPU time in its
+  benchmark; the README's new "Timing" section says how to time the water material and the surface passes.
+
 ## 0.2.0
 
 - `FluidSurface`'s default water is now `FluidWaterMaterial`: the standalone app's screen-space

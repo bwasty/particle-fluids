@@ -46,8 +46,10 @@ export declare class FluidCaustics {
         z: number;
     }): boolean;
     /**
-     * Follow a light each update(): a DirectionalLight (from its position towards its target) or any
-     * Object3D (its world position, seen from the tank's origin). Pass null to stop.
+     * Follow a light's direction each update(). Only the direction is used, never the position:
+     * for a DirectionalLight (or any light with a target) it is position − target, in world space,
+     * turned into tank space; for any other Object3D its world position seen from the world origin.
+     * Moving light and target together changes nothing. Pass null to stop.
      */
     followLight(light: (Object3D & {
         target?: Object3D;

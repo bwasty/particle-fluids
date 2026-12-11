@@ -1,4 +1,4 @@
-import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, CustomBlending, DataTexture, DepthTexture, DoubleSide, FloatType, HalfFloatType, IcosahedronGeometry, InstancedBufferGeometry, LessDepth, LinearFilter, Matrix4, Mesh, MeshBasicNodeMaterial, MeshPhysicalNodeMaterial, NearestFilter, NoBlending, NodeMaterial, NormalBlending, OneFactor, OrthographicCamera, Quaternion, RedFormat, RenderTarget, Scene, Sprite, SpriteNodeMaterial, StorageBufferAttribute, StorageInstancedBufferAttribute, Vector2, Vector3, Vector4 } from "three/webgpu";
+import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, CustomBlending, DataTexture, DepthTexture, DoubleSide, FloatType, Group, HalfFloatType, IcosahedronGeometry, InstancedBufferGeometry, LessDepth, LinearFilter, Matrix4, Mesh, MeshBasicNodeMaterial, MeshPhysicalNodeMaterial, NearestFilter, NoBlending, NodeMaterial, NormalBlending, OneFactor, OrthographicCamera, Quaternion, RedFormat, RenderTarget, Scene, Sprite, SpriteNodeMaterial, StorageBufferAttribute, StorageInstancedBufferAttribute, Vector2, Vector3, Vector4 } from "three/webgpu";
 import * as TSL from "three/tsl";
 import { cameraPosition as cameraPosition$1, float as float$5, instanceIndex as instanceIndex$2, mix as mix$3, modelViewMatrix, modelWorldMatrixInverse, positionLocal, screenUV as screenUV$1, smoothstep as smoothstep$1, storage as storage$4, texture, uniform as uniform$5, uv, vec2 as vec2$4, vec3 as vec3$5, vec4 as vec4$5, vertexIndex } from "three/tsl";
 var PARAMS_WGSL = `
@@ -623,12 +623,46 @@ var Sim = class {
 			return n;
 		};
 		let d = Math.cbrt(blockVol / opts.targetCount);
-		if (mask) for (let i = 0; i < 4; i++) {
-			const n = lattice(d);
-			if (!n) break;
-			d *= Math.cbrt(n / opts.targetCount);
+		let surplus = 0;
+		if (mask) {
+			for (let i = 0; i < 4; i++) {
+				const n = lattice(d);
+				if (!n) break;
+				d *= Math.cbrt(n / opts.targetCount);
+			}
+			let best = 0, bestN = 1e400;
+			for (let k = -80; k <= 80; k++) {
+				const t = d * (1 + k * .0025), n = lattice(t);
+				if (n >= opts.targetCount && n < bestN) {
+					bestN = n;
+					best = t;
+				}
+			}
+			if (best) {
+				d = best;
+				surplus = bestN - opts.targetCount;
+			}
 		}
-		this.n = lattice(d);
+		let pts = [];
+		lattice(d, (x, y, z) => {
+			pts.push(x, y, z);
+		});
+		if (surplus) {
+			let top = -1e400;
+			for (let i = 1; i < pts.length; i += 3) top = Math.max(top, pts[i]);
+			const topIdx = [];
+			for (let i = 0; i < pts.length; i += 3) if (pts[i + 1] > top - .5 * d) topIdx.push(i);
+			if (topIdx.length > surplus) {
+				const drop = /* @__PURE__ */ new Set();
+				topIdx.forEach((p, i) => {
+					if (Math.floor((i + 1) * surplus / topIdx.length) > Math.floor(i * surplus / topIdx.length)) drop.add(p);
+				});
+				const kept = [];
+				for (let i = 0; i < pts.length; i += 3) if (!drop.has(i)) kept.push(pts[i], pts[i + 1], pts[i + 2]);
+				pts = kept;
+			}
+		}
+		this.n = pts.length / 3;
 		if (!this.n) throw new Error("particle-fluids: the initial water is empty (blocks / fillMask)");
 		this.d = d;
 		this.h = 2 * d;
@@ -639,12 +673,12 @@ var Sim = class {
 		let k = 0;
 		let seed = 12345;
 		const rnd = () => ((seed = seed * 1664525 + 0x3c6ef35f >>> 0) / 4294967296 - .5) * .02 * d;
-		lattice(d, (x, y, z) => {
-			pos[k++] = x + rnd();
-			pos[k++] = y + rnd();
-			pos[k++] = z + rnd();
+		for (let i = 0; i < pts.length; i += 3) {
+			pos[k++] = pts[i] + rnd();
+			pos[k++] = pts[i + 1] + rnd();
+			pos[k++] = pts[i + 2] + rnd();
 			pos[k++] = 0;
-		});
+		}
 		this.initial = pos;
 		const { rho0, denom } = latticeConstants(d, this.h);
 		this.rho0 = rho0;
@@ -1494,6 +1528,33 @@ var TslSolver = class {
 };
 // src/simulation.ts
 /** the initial-water mask for create(): the user's fillMask and the cylinder shape */
+/** shape: { cylinder } → box, blocks and shape 'cylinder' */
+function cylinderOptions(o) {
+	if (typeof o.shape !== "object") return o;
+	const { radius: R, height = 2 * o.shape.cylinder.radius, depth } = o.shape.cylinder;
+	const w = 2 * R + .02;
+	return {
+		...o,
+		shape: "cylinder",
+		box: [
+			w,
+			height,
+			w
+		],
+		blocks: o.blocks ?? [{
+			o: [
+				0,
+				0,
+				0
+			],
+			s: [
+				w,
+				depth ?? .3 * height,
+				w
+			]
+		}]
+	};
+}
 function cylinderMask(o, box) {
 	const user = o.fillMask;
 	if (o.shape !== "cylinder") return user;
@@ -1567,6 +1628,7 @@ var FluidSimulation = class FluidSimulation {
 		await renderer.init();
 		const backend = renderer.backend;
 		if (!await FluidSimulation.isSupported(renderer)) throw new FluidUnsupportedError("particle-fluids needs the WebGPU backend; three.js is on its WebGL2 fallback");
+		o = cylinderOptions(o);
 		const box = o.box ?? [
 			2,
 			1.4,
@@ -1628,6 +1690,30 @@ var FluidSimulation = class FluidSimulation {
 	* Colliders and gravity are converted into it every step. Without it, the tank is at the origin.
 	*/
 	frame = null;
+	/** the floor centre in tank space, (box.x / 2, 0, box.z / 2): the axis of a cylinder tank */
+	get center() {
+		const b = this.sim.box;
+		return [
+			b[0] / 2,
+			0,
+			b[2] / 2
+		];
+	}
+	/**
+	* A frame whose origin is the tank's floor centre: returns an outer group to place in your scene
+	* (put it where the middle of the tank floor should be) and makes its inner child `fluid.frame`.
+	* Add the surface and foam to `fluid.frame`. Forces, SDFs and jets still take tank space (corner
+	* at 0; `fluid.center` is the middle).
+	*/
+	centeredFrame() {
+		const outer = new Group(), inner = new Group(), c = this.center;
+		outer.name = "fluid.tank";
+		inner.name = "fluid.frame";
+		inner.position.set(-c[0], 0, -c[2]);
+		outer.add(inner);
+		this.frame = inner;
+		return outer;
+	}
 	/** gravity in world space (m/s²); rotated into the tank frame, so a tilted tank sloshes */
 	gravity = new Vector3(0, -9.81, 0);
 	colliders = [];
@@ -4906,8 +4992,10 @@ var FluidCaustics = class {
 		return true;
 	}
 	/**
-	* Follow a light each update(): a DirectionalLight (from its position towards its target) or any
-	* Object3D (its world position, seen from the tank's origin). Pass null to stop.
+	* Follow a light's direction each update(). Only the direction is used, never the position:
+	* for a DirectionalLight (or any light with a target) it is position − target, in world space,
+	* turned into tank space; for any other Object3D its world position seen from the world origin.
+	* Moving light and target together changes nothing. Pass null to stop.
 	*/
 	followLight(light) {
 		this.follow = light ?? void 0;
