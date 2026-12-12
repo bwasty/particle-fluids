@@ -1,6 +1,6 @@
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, CustomBlending, DataTexture, DepthTexture, DoubleSide, FloatType, Group, HalfFloatType, IcosahedronGeometry, InstancedBufferGeometry, LessDepth, LinearFilter, Matrix4, Mesh, MeshBasicNodeMaterial, MeshPhysicalNodeMaterial, NearestFilter, NoBlending, NodeMaterial, NormalBlending, OneFactor, OrthographicCamera, Quaternion, RedFormat, RenderTarget, Scene, Sprite, SpriteNodeMaterial, StorageBufferAttribute, StorageInstancedBufferAttribute, Vector2, Vector3, Vector4 } from "three/webgpu";
 import * as TSL from "three/tsl";
-import { cameraPosition as cameraPosition$1, float as float$5, instanceIndex as instanceIndex$2, mix as mix$3, modelViewMatrix, modelWorldMatrixInverse, positionLocal, screenUV as screenUV$1, smoothstep as smoothstep$1, storage as storage$4, texture, uniform as uniform$5, uv, vec2 as vec2$4, vec3 as vec3$5, vec4 as vec4$5, vertexIndex } from "three/tsl";
+import { Discard as Discard$1, Fn as Fn$4, If as If$4, cameraPosition as cameraPosition$1, cameraViewMatrix as cameraViewMatrix$1, clamp as clamp$4, float as float$5, instanceIndex as instanceIndex$2, max as max$4, mix as mix$3, modelViewMatrix, modelWorldMatrixInverse, positionLocal, screenUV as screenUV$1, smoothstep as smoothstep$1, sqrt as sqrt$2, storage as storage$4, texture, uniform as uniform$5, uv, vec2 as vec2$4, vec3 as vec3$5, vec4 as vec4$5, vertexIndex } from "three/tsl";
 var PARAMS_WGSL = `
 struct Params {
   boxSize: vec3f, h: f32,
@@ -2618,6 +2618,8 @@ var TslSsm = class {
 	cell = uniform$2(4);
 	jump = uniform$2(0);
 	silW = uniform$2(.5);
+	/** 1: split cells with a depth jump at exact crossing points (inner silhouettes, e.g. a waterline) */
+	inner = uniform$2(1);
 	sizeX = uniform$2(1);
 	sizeY = uniform$2(1);
 	focalX = uniform$2(1);
@@ -2814,6 +2816,44 @@ var TslSsm = class {
 				const l = min$2(last, P.cell.sub(.5));
 				return vec2$2(ox.add(float$2(dirX).mul(l)), oy.add(float$2(dirY).mul(l)));
 			};
+			const crossingIn = (i, j, dx, dy) => {
+				const za = H.zAt(i, j).toVar(), zb = H.zAt(i.add(dx), j.add(dy)).toVar();
+				const near = za.lessThanEqual(zb);
+				const zn = select$1(near, za, zb), zf = select$1(near, zb, za);
+				const fromX = select$1(near, i, i.add(dx)), fromY = select$1(near, j, j.add(dy));
+				const dirX = select$1(near, int$1(dx), int$1(-dx)).toVar(), dirY = select$1(near, int$1(dy), int$1(-dy)).toVar();
+				const ox = float$2(fromX).mul(P.cell).toVar(), oy = float$2(fromY).mul(P.cell).toVar();
+				const n = int$1(P.cell).toVar();
+				const r = int$1(ceil$1(P.cell.mul(.5))).toVar();
+				const perpX = abs$1(dirY), perpY = abs$1(dirX);
+				const sum = float$2(0).toVar();
+				Loop$1({
+					start: r.negate(),
+					end: r,
+					condition: "<=",
+					type: "int",
+					name: "q"
+				}, ({ q }) => {
+					const last = float$2(.5).toVar();
+					const going = TSL.bool(true).toVar();
+					Loop$1({
+						start: int$1(1),
+						end: n,
+						type: "int",
+						name: "t"
+					}, ({ t }) => {
+						const d = rawAt(int$1(ox).add(dirX.mul(t)).add(perpX.mul(q)), int$1(oy).add(dirY.mul(t)).add(perpY.mul(q))).toVar();
+						If$1(going.and(d.greaterThan(0)).and(abs$1(d.sub(zn)).lessThan(abs$1(d.sub(zf)))), () => {
+							last.assign(float$2(t).add(.5));
+						}).Else(() => {
+							going.assign(false);
+						});
+					});
+					sum.addAssign(last);
+				});
+				const l = min$2(sum.div(float$2(r.mul(2).add(1))), P.cell.sub(.5));
+				return vec2$2(ox.add(float$2(dirX).mul(l)), oy.add(float$2(dirY).mul(l)));
+			};
 			this.kernels.silInit = disp(Fn$1(() => {
 				const gx = globalId$1.x, gy = globalId$1.y;
 				If$1(gx.lessThan(P.gw).and(gy.lessThan(P.gh)), () => {
@@ -2825,6 +2865,14 @@ var TslSsm = class {
 					});
 					If$1(j.add(1).lessThan(int$1(P.gh)).and(f.notEqual(H.zAt(i, j.add(1)).greaterThan(0))), () => {
 						v.assign(vec4$2(v.xy, crossing(i, j, 0, 1)));
+					});
+					If$1(P.inner.notEqual(0).and(f), () => {
+						If$1(i.add(1).lessThan(int$1(P.gw)).and(H.zAt(i.add(1), j).greaterThan(0)).and(H.cont(i, j, i.add(1), j).not()), () => {
+							v.assign(vec4$2(crossingIn(i, j, 1, 0), v.zw));
+						});
+						If$1(j.add(1).lessThan(int$1(P.gh)).and(H.zAt(i, j.add(1)).greaterThan(0)).and(H.cont(i, j, i, j.add(1)).not()), () => {
+							v.assign(vec4$2(v.xy, crossingIn(i, j, 0, 1)));
+						});
 					});
 					sout.element(H.idx(i, j)).assign(v);
 				});
@@ -2987,7 +3035,104 @@ function buildBake(S, a, gw, gh, out, thick, U) {
 			for (const z of zq) If$1(z.greaterThan(0), () => {
 				nf.addAssign(1);
 			});
-			If$1(nf.equal(4), () => {
+			const zmin = min$2(min$2(zq[0], zq[1]), min$2(zq[2], zq[3])).toVar(), zmax = max$1(max$1(zq[0], zq[1]), max$1(zq[2], zq[3])).toVar();
+			const mid = zmin.add(zmax).mul(.5).toVar();
+			const inn = [
+				0,
+				1,
+				2,
+				3
+			].map((k) => zq[k].lessThan(mid).toVar());
+			const nin = uint$1(0).toVar();
+			If$1(nf.equal(4).and(P.inner.notEqual(0)), () => {
+				for (let k = 0; k < 4; k++) If$1(inn[k], () => {
+					nin.addAssign(1);
+				});
+			});
+			const diagonal = nin.equal(2).and(inn[0].and(inn[2]).or(inn[0].not().and(inn[2].not())));
+			const edgesOk = TSL.bool(true).toVar();
+			for (let k = 0; k < 4; k++) {
+				const k1 = k + 1 & 3;
+				If$1(inn[k].and(inn[k1].not()).or(inn[k].not().and(inn[k1])).and(cont(ci.add(CXs[k]), cj.add(CYs[k]), ci.add(CXs[k1]), cj.add(CYs[k1]))), () => {
+					edgesOk.assign(false);
+				});
+			}
+			If$1(nf.equal(4).and(nin.greaterThan(0)).and(nin.lessThan(4)).and(diagonal.not()).and(edgesOk).toVar(), () => {
+				const poly = (side) => {
+					const X = [
+						0,
+						1,
+						2,
+						3,
+						4
+					].map(() => float$2(0).toVar()), Y = [
+						0,
+						1,
+						2,
+						3,
+						4
+					].map(() => float$2(0).toVar());
+					const K = [
+						0,
+						1,
+						2,
+						3,
+						4
+					].map(() => uint$1(0).toVar());
+					const np = uint$1(0).toVar();
+					const push = (x, y, k) => {
+						for (let q = 0; q < 5; q++) If$1(np.equal(q), () => {
+							X[q].assign(x);
+							Y[q].assign(y);
+							K[q].assign(k);
+						});
+						np.addAssign(1);
+					};
+					const isSide = (k) => side ? inn[k & 3] : inn[k & 3].not();
+					for (let k = 0; k < 4; k++) {
+						If$1(isSide(k), () => {
+							push(float$2(ci.add(CXs[k])).mul(P.cell), float$2(cj.add(CYs[k])).mul(P.cell), uint$1(k));
+						});
+						If$1(inn[k].and(inn[k + 1 & 3].not()).or(inn[k].not().and(inn[k + 1 & 3])), () => {
+							const ex = [
+								0,
+								1,
+								0,
+								0
+							][k], ey = [
+								0,
+								0,
+								1,
+								0
+							][k];
+							const v = sil.element(idx(ci.add(ex), cj.add(ey))).toVar();
+							const pv = k === 0 || k === 2 ? v.xy : v.zw;
+							push(pv.x, pv.y, select$1(isSide(k), uint$1(k), uint$1(k + 1 & 3)));
+						});
+					}
+					return {
+						X,
+						Y,
+						K,
+						np
+					};
+				};
+				const A = poly(true), B = poly(false);
+				const nA = A.np.sub(2).toVar();
+				const useA = tri.lessThan(nA);
+				const t = select$1(useA, tri, tri.sub(nA)).toVar();
+				const id = select$1(corner.equal(0), uint$1(0), select$1(corner.equal(1), t.add(1), t.add(2))).toVar();
+				const sel = (arr) => {
+					let r = arr[4];
+					for (let q = 3; q >= 0; q--) r = select$1(id.equal(q), arr[q], r);
+					return r;
+				};
+				const k = select$1(useA, sel(A.K), sel(B.K)).toVar();
+				zc.assign(select$1(k.equal(0), zq[0], select$1(k.equal(1), zq[1], select$1(k.equal(2), zq[2], zq[3]))));
+				nn.assign(nrm.element(idx(ci.add(cX(k)), cj.add(cY(k)))).xyz);
+				px.assign(select$1(useA, sel(A.X), sel(B.X)));
+				py.assign(select$1(useA, sel(A.Y), sel(B.Y)));
+			}).ElseIf(nf.equal(4), () => {
 				If$1(tri.lessThan(2), () => {
 					const t1 = tri.equal(1);
 					const ox = [
@@ -3162,6 +3307,8 @@ var ScreenSpaceMesh = class {
 	/** outline smoothing iterations (rounded up to even) and the weight of each */
 	silIterations = 4;
 	silWeight = .5;
+	/** TSL path: split cells at depth jumps (waterlines, overlapping water) at exact crossings */
+	innerSilhouettes = true;
 	gw = 0;
 	gh = 0;
 	uX;
@@ -3317,6 +3464,7 @@ var ScreenSpaceMesh = class {
 			t.cell.value = this.cell;
 			t.jump.value = this.jumpRel * radius;
 			t.silW.value = this.silWeight;
+			t.inner.value = this.innerSilhouettes ? 1 : 0;
 			if (size) {
 				t.sizeX.value = size[0];
 				t.sizeY.value = size[1];
@@ -3387,7 +3535,7 @@ var ScreenSpaceMesh = class {
 	}
 };
 // src/water.ts
-var { uniform: uniform$1, vec2: vec2$1, vec3: vec3$1, vec4: vec4$1, float: float$1, max, min: min$1, pow, dot: dot$2, exp, mix, normalize: normalize$1, reflect, smoothstep, varying, screenUV, screenSize, viewportSharedTexture, positionWorld, cameraPosition, cameraViewMatrix, cameraWorldMatrix, positionViewDirection, sRGBTransferEOTF, sRGBTransferOETF } = TSL;
+var { uniform: uniform$1, vec2: vec2$1, vec3: vec3$1, vec4: vec4$1, float: float$1, max, min: min$1, pow, dot: dot$2, exp, mix, normalize: normalize$1, reflect, smoothstep, varying, cos, screenUV, screenSize, viewportSharedTexture, positionWorld, cameraPosition, cameraViewMatrix, cameraWorldMatrix, positionViewDirection, sRGBTransferEOTF, sRGBTransferOETF } = TSL;
 /** the app's analytic sky (display values): horizon to zenith, ground below, and a sun */
 function appSky(d, sun) {
 	const up = max(d.y, 0);
@@ -3410,6 +3558,12 @@ var FluidWaterMaterial = class extends MeshBasicNodeMaterial {
 	refraction = uniform$1(.06);
 	/** sun direction in world space (towards the sun), for the highlight and the default sky */
 	sun = uniform$1(new Vector3(.4, .8, .35).normalize());
+	/**
+	* calm surfaces (degrees): where the surface normal is within this angle of straight up, it is
+	* eased towards up, so the small ripples of settled water stop bending the floor and the
+	* highlights; steeper waves are untouched. 0 turns it off.
+	*/
+	calm = uniform$1(10);
 	/** reflected environment: (direction in world) => display-space colour; default: the app's sky */
 	sky;
 	constructor() {
@@ -3422,7 +3576,11 @@ var FluidWaterMaterial = class extends MeshBasicNodeMaterial {
 	}
 	/** builds the colour from the surface's per-vertex inputs (FluidSurface calls this) */
 	setInputs(inputs) {
-		const n = normalize$1(varying(inputs.normalView, "vWaterN"));
+		const n0 = normalize$1(varying(inputs.normalView, "vWaterN"));
+		const upV = normalize$1(cameraViewMatrix.mul(vec4$1(0, 1, 0, 0)).xyz);
+		const cosT = dot$2(n0, upV);
+		const c0 = cos(this.calm.mul(Math.PI / 180)), c1 = cos(this.calm.mul(Math.PI / 360));
+		const n = normalize$1(mix(n0, upV, this.calm.greaterThan(0).select(smoothstep(c0, c1, cosT), float$1(0))));
 		const th = varying(inputs.thickness, "vWaterT");
 		const V = positionViewDirection;
 		const ndv = max(dot$2(n, V), 0);
@@ -4040,6 +4198,77 @@ var FluidFoam = class extends Sprite {
 		fn?.(i, m);
 		m.needsUpdate = true;
 		return this;
+	}
+};
+// src/spray.ts
+/**
+* Spray (the app's vsSpray/fsSpray, shaders/render.ts): isolated particles, whose density ratio is
+* below `threshold`, are not part of the surface; they are drawn as small soft droplets. Sparser
+* ones are fainter, so lone stragglers read as fine mist. A droplet at or behind the water's front
+* is a straggler of the sheet and is hidden; the scene hides the rest by the depth test.
+* Add it next to the FluidSurface (in the same frame).
+*/
+var FluidSpray = class extends Sprite {
+	/** droplet colour (linear) */
+	color;
+	/** overall opacity scale (1 = the app's 0.2 … 0.6) */
+	opacity;
+	/** droplet size relative to the particle's render radius (app 0.45) */
+	size;
+	/** sun direction in world space (towards the sun), for the droplets' soft shading */
+	sun;
+	/** threshold: density ratio below which a particle is spray (the surface passes use 0.3) */
+	constructor(fluid, surface, radiusRel = .6, threshold = .3) {
+		const U = {
+			color: uniform$5(new Vector3(.84, .91, 1)),
+			opacity: uniform$5(1),
+			size: uniform$5(.45),
+			sun: uniform$5(new Vector3(.4, .8, .35).normalize())
+		};
+		const mat = new SpriteNodeMaterial({
+			transparent: true,
+			depthWrite: false,
+			blending: NormalBlending
+		});
+		const n = fluid.count;
+		const r = radiusRel * fluid.spacing;
+		const q = storage$4(fluid.positions, "vec4", n).toReadOnly().element(instanceIndex$2);
+		const p = vec3$5(q.x, q.y, q.z);
+		const isSpray = q.w.lessThan(threshold);
+		mat.positionNode = p;
+		mat.scaleNode = isSpray.select(U.size.mul(2 * r), float$5(0));
+		const depthTex = texture(surface.depthTexture, screenUV$1);
+		const prev = surface.onResize;
+		surface.onResize = () => {
+			prev?.();
+			depthTex.value = surface.depthTexture;
+		};
+		const ez = modelViewMatrix.mul(vec4$5(p, 1)).z.negate();
+		const a = float$5(.2).add(clamp$4(q.w.div(threshold), 0, 1).mul(.4));
+		const d = uv().sub(.5).mul(2);
+		const r2 = d.dot(d);
+		const L = cameraViewMatrix$1.mul(vec4$5(U.sun, 0)).xyz.normalize();
+		mat.colorNode = Fn$4(() => {
+			If$4(r2.greaterThan(1), () => {
+				Discard$1();
+			});
+			const fz = depthTex.r;
+			If$4(fz.greaterThan(0).and(ez.greaterThan(fz.sub(r))), () => {
+				Discard$1();
+			});
+			const nrm = vec3$5(d.x, d.y, sqrt$2(float$5(1).sub(r2)));
+			const lit = float$5(.75).add(max$4(nrm.dot(L), 0).mul(.25));
+			return vec4$5(U.color.mul(lit), 1);
+		})();
+		mat.opacityNode = a.mul(float$5(1).sub(r2.mul(r2))).mul(U.opacity);
+		super(mat);
+		this.color = U.color;
+		this.opacity = U.opacity;
+		this.size = U.size;
+		this.sun = U.sun;
+		this.count = n;
+		this.frustumCulled = false;
+		this.renderOrder = 1;
 	}
 };
 // src/shaders/caustics.ts
@@ -4924,6 +5153,12 @@ var FluidCaustics = class {
 	map;
 	/** 0 off … 1 full */
 	strength = uniform$5(1);
+	/**
+	* weak caustics fade out: brightness changes smaller than this (relative, e.g. 0.3 = ±30%) are
+	* faded to none, so settled water's faint ripple bands vanish and the focused light of moving
+	* water stays. 0 turns it off.
+	*/
+	calm = uniform$5(0);
 	enabled = true;
 	/** optional GPU timing (benchmarks): 'caustics.depth', 'caustics.nodes' (the splat pass is untimed) */
 	profiler;
@@ -5039,7 +5274,8 @@ var FluidCaustics = class {
 			scale = L[1] / Math.max(receiver === "wallX0" ? L[0] : L[2], .05);
 		}
 		const t = u.add(h).div(vec2$4(box[0] + h, box[2] + h));
-		const c = texture(this.map, t).r.mul(scale);
+		const dev = texture(this.map, t).r.mul(scale).sub(1);
+		const c = float$5(1).add(dev.mul(smoothstep$1(this.calm.mul(.5), this.calm.max(1e-4), dev.abs())));
 		return inside.select(mix$3(float$5(1), c, this.strength), float$5(1));
 	}
 	/** Call once per frame after `fluid.step()` (the frame is FluidSimulation.frame). */
@@ -5251,6 +5487,6 @@ var Profiler = class {
 		return true;
 	}
 };
-export { FluidCaustics, FluidFoam, FluidQuality, FluidSimulation, FluidSpheres, FluidSurface, FluidUnsupportedError, FluidWaterMaterial, Profiler, appSky };
+export { FluidCaustics, FluidFoam, FluidQuality, FluidSimulation, FluidSpheres, FluidSpray, FluidSurface, FluidUnsupportedError, FluidWaterMaterial, Profiler, appSky };
 
 //# sourceMappingURL=index.js.map

@@ -21,6 +21,12 @@ export declare class FluidCaustics {
     readonly map: Texture;
     /** 0 off … 1 full */
     strength: import("three/webgpu").UniformNode<"float", number>;
+    /**
+     * weak caustics fade out: brightness changes smaller than this (relative, e.g. 0.3 = ±30%) are
+     * faded to none, so settled water's faint ripple bands vanish and the focused light of moving
+     * water stays. 0 turns it off.
+     */
+    calm: import("three/webgpu").UniformNode<"float", number>;
     enabled: boolean;
     /** optional GPU timing (benchmarks): 'caustics.depth', 'caustics.nodes' (the splat pass is untimed) */
     profiler?: Profiler;

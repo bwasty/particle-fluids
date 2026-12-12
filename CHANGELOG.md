@@ -3,6 +3,19 @@
 All notable changes to `particle-fluids-three`. Versions are git tags `three-v<version>` on
 https://github.com/bwasty/particle-fluids (branch `three-dist` holds the built packages).
 
+## 0.4.0
+
+- Waterlines: cells with a depth jump (a ball's waterline, water in front of water) are split at the
+  exact crossing, averaged over a cell, instead of dropping whole 4 px cells. The 4 px stair-steps are
+  gone; small notches remain where a jump crosses a cell diagonally. `water.ssm.innerSilhouettes = false` restores the old mesh.
+- Calm water: `FluidWaterMaterial.calm` (degrees, default 10) eases nearly flat normals to up, so
+  settled water's ripples stop bending the floor in bands.
+- `caustics.calm` (default 0, off): fades weak caustics.
+- `FluidSpray`: the app's fine splash droplets (isolated particles), with size, opacity and colour uniforms.
+- Demo: no box outline by default (`?rim=1` brings it back): the app draws none, and its front edge read
+  as glass. New checks: `?inner=0`, `?calm=`, `?ccalm=`, `?spray=0`.
+- README: a note on three.js `compileAsync()` (the library doesn't call it; don't render while it awaits).
+
 ## 0.3.0
 
 - Particle count with `shape` / `fillMask` is now exactly `count`: the refit takes the smallest lattice

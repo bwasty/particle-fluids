@@ -2,6 +2,7 @@ export { FluidSimulation, FluidUnsupportedError, type FluidSimulationOptions, ty
 export { FluidSpheres } from './spheres';
 export { FluidSurface, type FluidSurfaceOptions, type FluidSurfaceInputs, type FluidLook } from './surface';
 export { FluidFoam } from './foam';
+export { FluidSpray } from './spray';
 export { FluidWaterMaterial, appSky } from './water';
 export type { FluidFoamInputs, FluidFoamLook } from './foam';
 export { FluidCaustics } from './causticsNode';

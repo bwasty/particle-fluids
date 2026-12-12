@@ -17,6 +17,8 @@ export declare class ScreenSpaceMesh {
     /** outline smoothing iterations (rounded up to even) and the weight of each */
     silIterations: number;
     silWeight: number;
+    /** TSL path: split cells at depth jumps (waterlines, overlapping water) at exact crossings */
+    innerSilhouettes: boolean;
     gw: number;
     gh: number;
     private uX;

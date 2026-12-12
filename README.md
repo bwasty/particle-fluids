@@ -1,4 +1,4 @@
-# particle-fluids for three.js ![version](https://img.shields.io/badge/version-0.3.0-blue.svg?style=flat) ![three.js](https://img.shields.io/badge/three.js-WebGPURenderer%20r187%2B-blue.svg?style=flat) ![WebGPU](https://img.shields.io/badge/WebGPU-only-lightgrey.svg?style=flat)
+# particle-fluids for three.js ![version](https://img.shields.io/badge/version-0.4.0-blue.svg?style=flat) ![three.js](https://img.shields.io/badge/three.js-WebGPURenderer%20r187%2B-blue.svg?style=flat) ![WebGPU](https://img.shields.io/badge/WebGPU-only-lightgrey.svg?style=flat)
 
 Real-time particle liquids for three.js `WebGPURenderer`: a position-based fluid simulated on the GPU,
 drawn into your own scene as a lit three.js mesh, with foam and caustics. Everything runs in TSL through
@@ -16,17 +16,17 @@ Releases are git tags on this repository ([changelog](https://github.com/bwasty/
 installs it directly:
 
 ```bash
-npm install three github:bwasty/particle-fluids#three-v0.3.0
+npm install three github:bwasty/particle-fluids#three-v0.4.0
 ```
 
-or in `package.json`: `"particle-fluids-three": "github:bwasty/particle-fluids#three-v0.3.0"`.
+or in `package.json`: `"particle-fluids-three": "github:bwasty/particle-fluids#three-v0.4.0"`.
 `three` (r187 or later) is a peer dependency. Without a bundler, use an import map:
 
 ```html
 <script type="importmap">{ "imports": {
   "three/webgpu": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
   "three/tsl": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js",
-  "particle-fluids-three": "https://cdn.jsdelivr.net/gh/bwasty/particle-fluids@three-v0.3.0/dist/index.js"
+  "particle-fluids-three": "https://cdn.jsdelivr.net/gh/bwasty/particle-fluids@three-v0.4.0/dist/index.js"
 } }</script>
 ```
 
@@ -35,7 +35,7 @@ or in `package.json`: `"particle-fluids-three": "github:bwasty/particle-fluids#t
 ```ts
 import * as THREE from 'three/webgpu';
 import { positionWorld } from 'three/tsl';
-import { FluidSimulation, FluidSurface, FluidFoam, FluidCaustics } from 'particle-fluids-three';
+import { FluidSimulation, FluidSurface, FluidFoam, FluidSpray, FluidCaustics } from 'particle-fluids-three';
 
 const renderer = new THREE.WebGPURenderer({ antialias: true });
 await renderer.init(); // first: isSupported() and create() look at the initialised backend
@@ -47,9 +47,10 @@ const fluid = await FluidSimulation.create(renderer, { count: 32768, box: [2, 1.
 // spacing in metres (here about 2.9 cm)
 const water = new FluidSurface(renderer, fluid);      // a THREE.Mesh: add it to your scene
 const foam = new FluidFoam(fluid, water);
+const spray = new FluidSpray(fluid, water);            // fine droplets thrown off splashes
 const caustics = new FluidCaustics(renderer, fluid, [0.4, 0.8, 0.35]); // towards the light, tank space
 caustics.followLight(sunLight);  // direction only (position − target); or setLightDirection(v) any frame
-scene.add(water, foam);
+scene.add(water, foam, spray);
 
 floorMaterial.colorNode = baseColor.mul(caustics.factor(positionWorld)); // caustics on your own floor
 fluid.addSphereCollider(ballMesh, 0.2);               // any Object3D you move; the water follows
@@ -181,6 +182,20 @@ Particle count: with a shape or a mask the library takes the smallest lattice at
 thins its top layer evenly, so `fluid.count` equals `count` exactly. (A plain box fill without a shape
 or mask still uses the nearest whole lattice, e.g. 31,450 for 32,768.)
 
+## Spray, calm water and the waterline
+
+- `FluidSpray`: isolated particles (density ratio below 0.3) as small soft droplets, as in the
+  standalone app. Tune `spray.size`, `spray.opacity`, `spray.color` (uniforms; set `.value`).
+- Calm water: the default water eases nearly flat normals (within `water.material.calm.value`
+  degrees of up, default 10) to straight up, so settled water stops bending the floor in faint bands.
+  Steeper waves are untouched; 0 turns it off.
+- `caustics.calm.value` (off by default): fades caustics weaker than this relative change (e.g. 0.3),
+  for scenes where settled water's faint caustic bands distract. A slow slosh focuses more strongly
+  than that and stays.
+- Waterlines: where water passes in front of other water or an object (a ball's waterline, a wave
+  over the surface behind it) the mesh is cut at the exact depth jump instead of whole 4 px cells.
+  `water.ssm.innerSilhouettes = false` restores the 0.3 mesh.
+
 ## Several cameras
 
 The surface's screen-space passes run in `onBeforeRender`, once per camera that draws it. By
@@ -194,7 +209,7 @@ The demo times the parts with A/B runs, so you can do the same in your app:
 - `?water=physical` / `?water=flat` (a constant-colour material) against the default water: the
   difference is the water material's own cost.
 - `?surface=0` hides the surface and foam: the difference is the screen-space passes and the material.
-- `?caus=0`, `?foam=0`: caustics and foam.
+- `?caus=0`, `?foam=0`, `?spray=0`: caustics, foam and spray.
 
 The GPU totals come from three.js: create the renderer with `trackTimestamp: true` and read
 `await renderer.resolveTimestampsAsync('render')` and `('compute')` each frame. The simulation is
@@ -203,9 +218,12 @@ compute; the surface passes are both; the water material is render.
 ## Requirements and limits
 
 - three.js `WebGPURenderer`, r187 or later, on WebGPU. No WebGL2 fallback: `await renderer.init()`, then check `await FluidSimulation.isSupported(renderer)`. `create()` throws `FluidUnsupportedError` otherwise.
+- The library never calls `renderer.compileAsync()`. If your app does (e.g. to precompile a scene), don't
+  call `render()` while it awaits: in three.js r187 that fails with "Cannot destructure property
+  'object' of 'renderList[i]'", not only when compiles overlap. Pause your loop until it resolves.
 - Caustics need a light above the horizon; a light from below warns once and turns them off until it rises.
 - 16k–64k particles is the useful range; 32k runs a frame in about 10 ms on an Apple-silicon laptop.
-- Known: small stair-steps along the water's outline; settled water keeps faint ripples.
+- Known: a waterline can still show small notches where cells meet at a diagonal depth jump; settled water sloshes slowly for a long time after a big splash (real motion, not noise), and its caustics show it.
 
 ## Changelog and licence
 

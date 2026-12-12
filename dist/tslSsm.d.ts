@@ -6,6 +6,8 @@ export declare class TslSsm {
     readonly cell: any;
     readonly jump: any;
     readonly silW: any;
+    /** 1: split cells with a depth jump at exact crossing points (inner silhouettes, e.g. a waterline) */
+    readonly inner: any;
     readonly sizeX: any;
     readonly sizeY: any;
     readonly focalX: any;

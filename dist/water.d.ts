@@ -16,6 +16,12 @@ export declare class FluidWaterMaterial extends MeshBasicNodeMaterial {
     refraction: any;
     /** sun direction in world space (towards the sun), for the highlight and the default sky */
     sun: any;
+    /**
+     * calm surfaces (degrees): where the surface normal is within this angle of straight up, it is
+     * eased towards up, so the small ripples of settled water stop bending the floor and the
+     * highlights; steeper waves are untouched. 0 turns it off.
+     */
+    calm: any;
     /** reflected environment: (direction in world) => display-space colour; default: the app's sky */
     sky?: (dir: any, sun: any) => any;
     constructor();
