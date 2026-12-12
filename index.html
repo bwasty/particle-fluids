@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Rendering liquids from particles — 2012 → 2026</title>
+<script>
+  // Old links and the benchmark tools open the root with demo parameters (?n=…&surf=…): forward them.
+  if (location.search) location.replace('demo.html' + location.search + location.hash);
+</script>
+<style>:root{--bg:#0b1016;--panel:#121a23;--ink:#e8eef4;--muted:#93a4b5;--accent:#5cc8ff;--line:#223142;--lightningcss-light: ;--lightningcss-dark:initial;color-scheme:dark}*{box-sizing:border-box}body{background:var(--bg);color:var(--ink);margin:0;font:17px/1.55 system-ui,-apple-system,Segoe UI,Inter,sans-serif}.hero{background:linear-gradient(to top, var(--bg) 4%, #0b10168c 45%, #0b101626), url(talk/hero.jpg) center / cover;align-items:flex-end;min-height:62vh;padding:6vh 6vw 5vh;display:flex}.kicker{color:var(--accent);text-transform:uppercase;letter-spacing:.14em;margin:0 0 .8em;font-size:13px;font-weight:600}h1{letter-spacing:-.01em;margin:0 0 .4em;font-size:clamp(40px,6vw,80px);font-weight:650;line-height:1.05}.lede{color:#cfdae4;max-width:38em;margin:0;font-size:clamp(18px,1.6vw,22px)}main{padding:2vh 6vw 8vh}.cards{grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px;max-width:1200px;display:grid}a.card,.card{background:var(--panel);border:1px solid var(--line);color:inherit;border-radius:14px;padding:22px;text-decoration:none;display:block}a.card:hover{border-color:var(--accent)}.card h2{margin:0 0 .35em;font-size:21px}.card p{color:var(--muted);margin:0;font-size:15px}.card .go{color:var(--accent);margin-top:.9em;font-size:14px;display:block}.card.soon{opacity:.6}footer{color:var(--muted);padding:0 6vw 6vh;font-size:14px}footer a{color:var(--accent)}</style>
+</head>
+<body>
+<header class="hero">
+  <div>
+    <p class="kicker">A thesis from 2012, revived in 2026</p>
+    <h1>Rendering liquids<br>from particles</h1>
+    <p class="lede">A master's thesis on real-time liquid rendering, finished fourteen years late: the simulation and
+      the surface now run in a browser tab with WebGPU.</p>
+  </div>
+</header>
+<main>
+  <div class="cards">
+    <a class="card" href="demo.html">
+      <h2>Live demo</h2>
+      <p>The fluid on your GPU: drag to orbit, shift-drag to stir. Several solvers and surface methods to switch between.
+        Needs WebGPU (Chrome, Edge, Safari 26+).</p>
+      <span class="go">Open demo →</span>
+    </a>
+    <a class="card" href="talk.html">
+      <h2>Talk</h2>
+      <p>The story from 2012 to 2026 as a scrolling slide deck with live demos embedded in the slides.</p>
+      <span class="go">Open talk →</span>
+    </a>
+    <a class="card" href="thesis.pdf">
+      <h2>Thesis (PDF)</h2>
+      <p>The revised thesis, work in progress: methods, implementation, and measurements on a Steam Deck and a Mac.</p>
+      <span class="go">Open PDF →</span>
+    </a>
+    <a class="card" href="https://github.com/bwasty/particle-fluids/tree/master/three">
+      <h2>three.js library</h2>
+      <p>Particle liquids for your own three.js scenes (WebGPURenderer): simulation, water surface,
+        foam and caustics, restyled with TSL. Version 0.4.0, MIT licence.</p>
+      <span class="go">Install and usage →</span>
+    </a>
+  </div>
+</main>
+<footer>three.js library: <a href="three/">demo</a>. Original 2012 code: <a href="https://github.com/bwasty/particle-fluids">github.com/bwasty/particle-fluids</a>. The 2026 source will be released with the finished thesis.</footer>
+</body>
+</html>

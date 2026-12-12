@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>particle-fluids · WebGPU</title>
+    <style>html,body{background:#111;height:100%;margin:0;overflow:hidden}#c{touch-action:none;width:100vw;height:100vh;display:block}#hud{color:#eee;white-space:pre;pointer-events:none;pointer-events:none;background:#00000073;border-radius:4px;padding:6px 8px;font:12px/1.45 ui-monospace,Menlo,monospace;position:fixed;top:8px;left:8px}body.clean #hud,body.clean #panel{display:none}#panel{color:#e8eaed;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);-webkit-user-select:none;user-select:none;background:#161a20db;border:1px solid #ffffff1a;border-radius:10px;width:292px;max-height:calc(100vh - 20px);font:13px/1.35 system-ui,-apple-system,Segoe UI,sans-serif;position:fixed;top:10px;right:10px;overflow:auto;box-shadow:0 4px 18px #00000059}#panel .head{justify-content:space-between;align-items:center;padding:8px 10px 6px 12px;display:flex}#panel .head b{letter-spacing:.02em;font-weight:600}#panel.collapsed{width:auto}#panel.collapsed .body{display:none}#panel.collapsed .head{gap:10px;padding:4px 6px 4px 12px}#panel .body{padding:0 12px 12px}#panel .row{grid-template-columns:80px 1fr;align-items:center;gap:8px;margin:7px 0;display:grid}#panel .row>span:first-child{color:#aab2bd}#panel .slider{grid-template-columns:80px 1fr 44px}#panel .val{color:#cfd6de;font-variant-numeric:tabular-nums;text-align:right;font-size:12px}#panel select,#panel button{font:inherit;color:#e8eaed;background:#2b313a;border:1px solid #434b57;border-radius:6px}#panel select{width:100%;min-width:0;padding:4px 6px}#panel button{cursor:pointer;padding:5px 10px}#panel button:hover,#panel select:hover{background:#343b46}#panel button.icon{color:#aab2bd;background:0 0;border:0;padding:0 8px;font-size:16px;line-height:20px}#panel input[type=range]{accent-color:#4f9cf0;width:100%;margin:0}#panel .buttons{gap:8px;margin:10px 0 6px;display:flex}#panel .buttons button{flex:1}#panel .hint{color:#8b949e;margin-top:4px;font-size:12px}#panel details{border-top:1px solid #ffffff1a;margin-top:10px;padding-top:8px}#panel summary{cursor:pointer;color:#cfd6de;font-weight:600}#panel .group{margin-top:8px}#panel .gtitle{color:#8b949e;text-transform:uppercase;letter-spacing:.06em;margin:10px 0 2px;font-size:11px}#panel .info{color:#8b949e;margin-top:10px;font-size:11.5px}#poster{background:#111;flex-direction:column;display:flex;position:fixed;inset:0}#poster img{object-fit:cover;flex:1;width:100%;min-height:0}#poster div{color:#e8eaed;padding:16px 18px 22px;font:15px/1.45 system-ui,sans-serif}#poster p{margin:0 0 12px}#poster button{color:#fff;background:#257de0;border:0;border-radius:8px;padding:10px 18px;font:600 16px system-ui,sans-serif}</style>
+    <script type="module" crossorigin src="./assets/demo-DKuL0AaQ.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/modulepreload-polyfill-P2Xu9kJm.js">
+  </head>
+  <body>
+    <canvas id="c"></canvas>
+    <div id="hud">loading…</div>
+    <script>if (new URLSearchParams(location.search).get('hud') === '0') document.body.classList.add('clean');</script>
+  </body>
+</html>

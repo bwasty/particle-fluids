@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Rendering liquids from particles — 2012 → 2026</title>
+  <script type="module" crossorigin src="./assets/talk-DJ-m8i8q.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/modulepreload-polyfill-P2Xu9kJm.js">
+  <link rel="stylesheet" crossorigin href="./assets/talk-AAQ32mas.css">
+</head>
+<body>
+<nav id="dots" aria-label="Slides"></nav>
+<button id="live-toggle" type="button">● Live demos</button>
+<div id="controls-hint" hidden>
+  <span class="kb"><kbd>←</kbd><kbd>→</kbd> slides · drag: orbit · <kbd>shift</kbd>-drag: stir · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> tilt · <kbd>ctrl</kbd>-scroll: zoom · <kbd>R</kbd> reset · <kbd>space</kbd> pause · <kbd>G</kbd> surface</span>
+  <span class="pad">D-pad or L1 / R1: slides · left stick: tilt · right stick: orbit · R2 + right stick: stir · A reset · B pause · X surface</span>
+</div>
+<div id="gpu-banner" hidden>This browser has no WebGPU, so the live demos are replaced by still images. Chrome, Edge or Safari 26+ run them live.</div>
+
+<main id="deck">
+
+<!-- 1 ─────────────────────────────────────────────── hero -->
+<section class="slide hero" id="s-hero">
+  <div class="demo full" data-params="n=32768&yaw=0.55&pitch=0.42&dist=3.7&cx=0.75" data-fallback="talk/hero.jpg">
+    <span class="stats"></span>
+  </div>
+  <div class="hero-text">
+    <p class="kicker">A thesis from 2012, revived in 2026</p>
+    <h1>Rendering liquids<br>from particles</h1>
+    <p class="lede">Thirty-odd thousand simulated water particles, turned into a surface in a few screen-space passes.
+      Running live in this page, on your GPU.</p>
+    <p class="hint">drag to orbit · <kbd>shift</kbd>-drag to stir · <kbd>r</kbd> resets · scroll or <kbd>↓</kbd> to continue</p>
+  </div>
+</section>
+
+<!-- 2 ─────────────────────────────────────────────── 2012 -->
+<section class="slide split" id="s-2012">
+  <div class="text">
+    <p class="kicker">2012</p>
+    <h2>The first attempt</h2>
+    <p>A master's thesis at HPI: <em>render liquids from particle-based simulations</em>, for water in virtual
+      city models. Simulation by NVIDIA PhysX on the GPU, rendering in OGRE with the screen-space method of
+      van der Laan, Green &amp; Sainz (2009).</p>
+    <p>It worked, and it made a nice video. The written thesis stopped at 25 pages, and chapters 5 and 6 were only headings.</p>
+    <p>Fourteen years later, the same pipeline runs in a browser tab, the simulation included. This page is
+      what came out of finishing it.</p>
+  </div>
+  <figure class="media">
+    <button class="video" data-yt="6fRd4qMZs7s" aria-label="Play the 2012 video (loads YouTube)">
+      <img src="talk/2012-normals.jpg" alt="Smoothed normals from the 2012 OGRE implementation" loading="lazy" />
+      <span>▶ 2012 video <small>(loads YouTube)</small></span>
+    </button>
+    <figcaption>The 2012 OGRE + PhysX demo.</figcaption>
+  </figure>
+</section>
+
+<!-- 3 ─────────────────────────────────────────────── pipeline -->
+<section class="slide split wide-media" id="s-passes">
+  <div class="text">
+    <p class="kicker">The method</p>
+    <h2>From spheres to a surface in screen space</h2>
+    <p>Nothing here builds a mesh. Every frame, the particles are drawn as spheres and the surface is reconstructed per pixel:</p>
+    <ol class="passes seg" data-group="view">
+      <li><button data-pf='{"settings":{"mode":5}}' data-fallback="talk/view-5.jpg">Background</button> the scene without water</li>
+      <li><button data-pf='{"settings":{"mode":1}}' data-fallback="talk/view-1.jpg">Sphere depth</button> nearest sphere per pixel</li>
+      <li><button data-pf='{"settings":{"mode":4}}' data-fallback="talk/view-4.jpg">Thickness</button> additive, how much water a ray crosses</li>
+      <li><button data-pf='{"settings":{"mode":6}}' data-fallback="talk/view-6.jpg">Raw normals</button> from the unsmoothed depth: bumpy</li>
+      <li><button data-pf='{"settings":{"mode":2}}' data-fallback="talk/view-2.jpg">Smoothed depth</button> the trick of the method</li>
+      <li><button data-pf='{"settings":{"mode":3}}' data-fallback="talk/view-3.jpg">Smoothed normals</button> what lighting sees</li>
+      <li><button class="on" data-pf='{"settings":{"mode":0}}' data-fallback="talk/view-0.jpg">Composite</button> Fresnel reflection, refraction offset by thickness, Beer–Lambert absorption</li>
+    </ol>
+    <p class="small">Click a pass to see its output.</p>
+  </div>
+  <div class="demo" data-params="n=32768&surf=0&yaw=0.35&pitch=0.55&dist=2.7" data-fallback="talk/view-0.jpg">
+    <span class="stats"></span>
+  </div>
+</section>
+
+<!-- 4 ─────────────────────────────────────────────── 1D explainer -->
+<section class="slide split wide-media" id="s-1d">
+  <div class="text">
+    <p class="kicker">Smoothing, in one dimension</p>
+    <h2>Why the obvious blur fails</h2>
+    <p>Take one row of the depth image. The camera looks down from the top. The water is a chain of sphere caps:
+      a flat part, a <em>steep</em> part (a surface seen at a grazing angle), a gap, and a second body behind it.</p>
+    <p>A <b>bilateral</b> blur only averages samples of similar depth. On a steep slope, neighbours <em>are</em>
+      at different depths, so it refuses to smooth exactly there. A <b>narrow-range</b> filter clamps
+      samples instead of discarding them. <b>Curvature flow</b> moves each pixel by its curvature, so a
+      straight slope stays put however steep it is, and the bumps flatten.</p>
+    <div class="controls">
+      <div class="seg" data-group="f1d">
+        <button data-f1d="raw">raw</button><button class="on" data-f1d="bilateral">bilateral</button><button data-f1d="nrf">narrow-range</button><button data-f1d="cf">curvature flow</button>
+      </div>
+      <label>iterations <input type="range" id="it1d" min="0" max="100" value="40"><output id="it1d-out"></output></label>
+    </div>
+  </div>
+  <figure class="media">
+    <canvas id="profile" width="900" height="520"></canvas>
+    <figcaption>Grey: raw sphere depth. Coloured band: the surface normal, as a lighting pass would see it.</figcaption>
+  </figure>
+</section>
+
+<!-- 5 ─────────────────────────────────────────────── filters live -->
+<section class="slide split wide-media" id="s-filters">
+  <div class="text">
+    <p class="kicker">The same three, on the real thing</p>
+    <h2>Bilateral · narrow-range · curvature flow</h2>
+    <div class="seg" data-group="filter">
+      <button class="on" data-pf='{"settings":{"filterMode":0}}' data-fallback="talk/filter-0.jpg">bilateral (2012)</button>
+      <button data-pf='{"settings":{"filterMode":1}}' data-fallback="talk/filter-1.jpg">narrow-range (2018)</button>
+      <button data-pf='{"settings":{"filterMode":2}}' data-fallback="talk/filter-2.jpg">curvature flow (2009)</button>
+    </div>
+    <div class="seg" data-group="fview">
+      <button class="on" data-pf='{"settings":{"mode":3}}'>normals</button>
+      <button data-pf='{"settings":{"mode":0}}'>shaded</button>
+    </div>
+    <ul class="facts">
+      <li><b>Bilateral</b>: what 2012 shipped, because it was easy to understand. Terraces at grazing angles.</li>
+      <li><b>Narrow-range</b> (Truong &amp; Yuksel 2018): clamps instead of rejecting, and its depth window
+        follows slopes outward. Two separable passes plus a small 2D pass. Now the default filter.</li>
+      <li><b>Curvature flow</b>: what the 2009 paper is actually named after. One explicit step diffuses only
+        a fraction of a pixel, so it runs at half resolution with ~100 steps, at the same cost as the others.</li>
+    </ul>
+  </div>
+  <div class="demo" data-params="n=32768&surf=0&view=3&filter=0&yaw=0.2&pitch=0.25&dist=2.4" data-fallback="talk/filter-0.jpg">
+    <span class="stats"></span>
+  </div>
+</section>
+
+<!-- 6 ─────────────────────────────────────────────── simulation -->
+<section class="slide split" id="s-sim">
+  <div class="text">
+    <p class="kicker">The simulation</p>
+    <h2>Position-based fluids</h2>
+    <p>Classic SPH turns density into pressure forces through a stiff equation of state: soft and the water
+      compresses; stiff and the time step must be tiny. <b>PBF</b> (Macklin &amp; Müller 2013) instead treats
+      constant density as a <em>constraint</em> on positions and solves it with a few Jacobi iterations:</p>
+    <div class="math">
+      <math display="block"><msub><mi>C</mi><mi>i</mi></msub><mo>=</mo><mfrac><msub><mi>ρ</mi><mi>i</mi></msub><msub><mi>ρ</mi><mn>0</mn></msub></mfrac><mo>−</mo><mn>1</mn><mo>=</mo><mn>0</mn>
+      </math><math display="block"><msub><mi>λ</mi><mi>i</mi></msub><mo>=</mo><mfrac><mrow><mo>−</mo><msub><mi>C</mi><mi>i</mi></msub></mrow><mrow><munder><mo>∑</mo><mi>k</mi></munder><msup><mrow><mo>|</mo><msub><mo>∇</mo><msub><mi>p</mi><mi>k</mi></msub></msub><msub><mi>C</mi><mi>i</mi></msub><mo>|</mo></mrow><mn>2</mn></msup><mo>+</mo><mi>ε</mi></mrow></mfrac>
+      </math><math display="block"><mi>Δ</mi><msub><mi>p</mi><mi>i</mi></msub><mo>=</mo><mfrac><mn>1</mn><msub><mi>ρ</mi><mn>0</mn></msub></mfrac><munder><mo>∑</mo><mi>j</mi></munder><mo>(</mo><msub><mi>λ</mi><mi>i</mi></msub><mo>+</mo><msub><mi>λ</mi><mi>j</mi></msub><mo>+</mo><msub><mi>s</mi><mtext>corr</mtext></msub><mo>)</mo><mo>∇</mo><mi>W</mi><mo>(</mo><msub><mi>p</mi><mi>i</mi></msub><mo>−</mo><msub><mi>p</mi><mi>j</mi></msub><mo>)</mo></math>
+    </div>
+    <p>Every step is a per-particle loop over neighbours in a uniform grid, rebuilt each substep with a counting
+      sort. That is exactly what a WebGPU compute shader is good at. In 2012 PhysX was a black box; now it is
+      ~250 lines of WGSL.</p>
+    <div class="seg" data-group="n">
+      <button data-reload="n=16384">16k</button><button class="on" data-reload="n=32768">32k</button><button data-reload="n=65536">65k</button>
+      <button data-pf='{"reset":true}' class="action">↺ dam break</button>
+    </div>
+  </div>
+  <div class="demo" data-params="n=32768&yaw=0.9&pitch=0.35&dist=3.3" data-fallback="talk/sim.jpg">
+    <span class="stats"></span>
+  </div>
+</section>
+
+<!-- 7 ─────────────────────────────────────────────── the bug -->
+<section class="slide split" id="s-bug">
+  <div class="text">
+    <p class="kicker">A bug worth telling</p>
+    <h2>Twenty thousand particles in one point</h2>
+    <p>The first GPU run started at 34 fps and sank to 5 within half a minute, while the water slowly stopped
+      looking like water. A readback found a third of all particles at <em>bit-identical</em> positions in the
+      four bottom corners of the tank.</p>
+    <ol class="small-list">
+      <li>The dam-break impact produced huge position corrections (peaks above 2000 m/s).</li>
+      <li>The wall clamp projected those particles onto exactly the same corner point.</li>
+      <li>The kernel gradient between coincident particles is zero, so nothing could ever separate them again.</li>
+      <li>Neighbour work grows with the square of cell occupancy: 9 097 particles in one grid cell.</li>
+    </ol>
+    <p>The fix is four lines: an antisymmetric random direction for coincident pairs, per-particle jitter in the
+      wall clamp, a cap on corrections, and a velocity cap after viscosity.</p>
+  </div>
+  <figure class="media chart" id="bug-chart"><figcaption>Frame rate over the first 20 s (Mac, 63k particles), measured over the DevTools protocol.</figcaption></figure>
+</section>
+
+<!-- 8 ─────────────────────────────────────────────── handheld -->
+<section class="slide split" id="s-deck">
+  <div class="text">
+    <p class="kicker">Performance</p>
+    <h2>On a handheld</h2>
+    <p>The target is a Steam Deck at its 90 Hz refresh rate: an 8-CU AMD APU running Chrome's WebGPU on Vulkan.
+      It turned out to simulate as fast as an Apple Silicon Mac.</p>
+    <table class="perf">
+      <thead><tr><th>particles</th><th>fps</th><th>GPU sim</th><th>GPU render</th></tr></thead>
+      <tbody>
+        <tr><td>63 168</td><td>53</td><td>14.7 ms</td><td>3.5 ms</td></tr>
+        <tr><td>31 450</td><td>90 <small>vsync</small></td><td>7.6 ms</td><td>3.2 ms</td></tr>
+        <tr><td>15 972</td><td>90 <small>vsync</small></td><td>5.5 ms</td><td>4.1 ms</td></tr>
+        <tr class="now"><td>63 168 <small>two days later</small></td><td>90 <small>vsync</small></td><td>6.9 ms</td><td>3.3 ms</td></tr>
+      </tbody>
+    </table>
+    <p class="small">Steam Deck OLED, 1281×743, December 2026. The goal for 65k at 90 fps was to halve the simulation
+      time: contiguous neighbour ranges, fused passes, half-size grid cells, a block scan, and 2 instead of 4 solver
+      iterations (the 4th bought nothing). The render time now includes caustics and foam.</p>
+  </div>
+  <figure class="media">
+    <img src="talk/steamdeck-32k.png" alt="The demo running on a Steam Deck at 88 fps with 31,450 particles" loading="lazy" />
+    <figcaption>Captured from the Deck over an SSH tunnel and the DevTools protocol.</figcaption>
+  </figure>
+</section>
+
+<!-- 9 ─────────────────────────────────────────────── since 2012 -->
+<section class="slide" id="s-since">
+  <div class="text wide">
+    <p class="kicker">Fourteen years of research</p>
+    <h2>What changed since 2012</h2>
+    <div class="cards">
+      <article><h3>Narrow-range filter</h3><p>Truong &amp; Yuksel 2018. Fixes the bilateral filter's grazing-angle terraces; the default filter. <span class="tag adopt">adopted</span></p></article>
+      <article><h3>Anisotropic kernels</h3><p>Yu &amp; Turk 2013: splat ellipsoids along the local particle distribution for flat, crisp sheets. <span class="tag try">to try</span></p></article>
+      <article><h3>XPBD, small steps, IPBF</h3><p>Better use of the same iteration budget; Implicit PBF (2025) targets PBF's compression directly. <span class="tag try">to try</span></p></article>
+      <article><h3>Spray, foam, bubbles</h3><p>Ihmsen et al. 2012. A first pass: spray from isolated particles, a foam amount per particle from trapped air and speed. Separate bubble particles still open. <span class="tag adopt">first pass</span></p></article>
+      <article><h3>APIC / FLIP hybrids</h3><p>Jiang et al. 2015: particles carry the flow, a grid solves the pressure. 5.0 ms at 63k on the Deck, the fastest solver here. <span class="tag adopt">built</span></p></article>
+      <article><h3>MLS-MPM in the browser</h3><p>Hu et al. 2018, as in WebGPU-Ocean. Works, but weakly compressible needs small steps: 18 ms at 63k on the Deck, 2.6× PBF. <span class="tag fallback">built, slower</span></p></article>
+      <article><h3>WebGPU</h3><p>Compute shaders, subgroups, timestamp queries, in every major browser. The reason this page exists. <span class="tag adopt">the platform</span></p></article>
+      <article><h3>Decoupled look-back scans</h3><p>Fast on CUDA, but WebGPU has no forward-progress guarantee: they can hang the machine. <span class="tag skip">skip</span></p></article>
+    </div>
+  </div>
+</section>
+
+<!-- 10 ─────────────────────────────────────────────── surfaces -->
+<section class="slide split wide-media" id="s-surfaces">
+  <div class="text">
+    <p class="kicker">The alternatives, on the same particles</p>
+    <h2>Screen-space meshes, and three more surfaces</h2>
+    <p>The 2012 thesis compared the alternatives mostly on paper. With compute shaders, each is now built and
+      measured on identical input:</p>
+    <div class="seg" data-group="surf">
+      <button class="on" data-pf='{"settings":{"surface":3}}' data-fallback="talk/surf-3.jpg">screen-space mesh</button>
+      <button data-pf='{"settings":{"surface":0}}' data-fallback="talk/surf-0.jpg">screen-space filter</button>
+      <button data-pf='{"settings":{"surface":2}}' data-fallback="talk/surf-2.jpg">marching cubes</button>
+      <button data-pf='{"settings":{"surface":1}}' data-fallback="talk/surf-1.jpg">ray-marched</button>
+    </div>
+    <ul class="facts">
+      <li><b>Screen-space meshes</b> (Müller et al. 2007), "impossible on the GPU" in 2012: a smoothed node grid
+        on the sphere depth, drawn as triangles. 2.3 ms on the Deck against 4.3 for the filter, less flicker.
+        <b>Now the default.</b></li>
+      <li><b>Marching cubes</b>, <b>ray marching</b>: on a density grid the particles are splatted into. Smooth,
+        but the grid covers the whole tank.</li>
+    </ul>
+  </div>
+  <div class="demo" data-params="n=32768&yaw=0.55&pitch=0.42&dist=3.1" data-fallback="talk/surf-3.jpg">
+    <span class="stats"></span>
+  </div>
+</section>
+
+<!-- 11 ─────────────────────────────────────────────── solvers -->
+<section class="slide split wide-media" id="s-solvers">
+  <div class="text">
+    <p class="kicker">Other simulations</p>
+    <h2>Particles, grids, and both</h2>
+    <div class="seg" data-group="sim">
+      <button class="on" data-reload="sim=pbf" data-fallback="talk/sim-pbf.jpg">PBF</button>
+      <button data-reload="sim=apic" data-fallback="talk/sim-apic.jpg">APIC</button>
+      <button data-reload="sim=mpm" data-fallback="talk/sim-mpm.jpg">MLS-MPM</button>
+      <button data-reload="sim=grid" data-fallback="talk/sim-grid.jpg">grid liquid</button>
+      <button data-pf='{"reset":true}' class="action">↺ dam break</button>
+    </div>
+    <table class="perf">
+      <thead><tr><th>Deck, 63k</th><th>GPU&nbsp;sim</th><th></th></tr></thead>
+      <tbody>
+        <tr><td>PBF</td><td>7.0&nbsp;ms</td><td class="muted">the default</td></tr>
+        <tr><td>APIC&nbsp;/&nbsp;FLIP</td><td>5.0&nbsp;ms</td><td class="muted">the fastest</td></tr>
+        <tr><td>MLS-MPM</td><td>18.4&nbsp;ms</td><td class="muted">needs small steps</td></tr>
+        <tr><td>grid liquid</td><td>5.2&nbsp;ms</td><td class="muted">level set, no particles</td></tr>
+      </tbody>
+    </table>
+    <p class="small">The hybrids move particles but solve pressure on a grid (APIC: Jiang et al. 2015; MLS-MPM: Hu et al.
+      2018); the grid liquid is GPU Gems 3, ch. 30. All four feed the same renderer.</p>
+  </div>
+  <div class="demo" data-params="n=32768&sim=pbf&yaw=0.55&pitch=0.42&dist=3.1" data-fallback="talk/sim-pbf.jpg">
+    <span class="stats"></span>
+  </div>
+</section>
+
+<!-- 12 ─────────────────────────────────────────────── domain size -->
+<section class="slide split" id="s-domain">
+  <div class="text">
+    <p class="kicker">A result</p>
+    <h2>Grids grow with the tank, pixels don't</h2>
+    <p>The same water in tanks with 1, 2, 4 and 8 times the floor area. The screen-space methods work on the
+      pixels the water covers, so their cost stays flat. Anything on a grid pays for the whole tank:</p>
+    <ul class="facts">
+      <li>Ray marching: 2.5 → 8.0 ms. Marching cubes: 1.7 → 2.8 ms.</li>
+      <li>The grid liquid: 5.2 → 34 ms of simulation and 14 → 106 MB.</li>
+      <li>Memory is where grids lose first; on a handheld, that decides it.</li>
+    </ul>
+  </div>
+  <figure class="media chart" id="domain-chart"><figcaption>Surface render time on the Steam Deck, 63k particles (PBF), against tank floor area.</figcaption></figure>
+</section>
+
+<!-- 13 ─────────────────────────────────────────────── light and air -->
+<section class="slide split wide-media" id="s-light">
+  <div class="text">
+    <p class="kicker">Light and air</p>
+    <h2>Caustics, foam, and things to pour</h2>
+    <div class="seg" data-group="scene">
+      <button data-reload="scene=dam" data-fallback="talk/scene-dam.jpg">dam break</button>
+      <button data-reload="scene=obstacle" data-fallback="talk/scene-obstacle.jpg">ball</button>
+      <button data-reload="scene=drop" data-fallback="talk/scene-drop.jpg">drop</button>
+      <button class="on" data-reload="scene=fountain" data-fallback="talk/scene-fountain.jpg">fountain</button>
+    </div>
+    <div class="seg" data-group="caus">
+      <button data-pf='{"settings":{"caustics":1}}'>caustic mesh</button>
+      <button class="on" data-pf='{"settings":{"caustics":2}}'>photon splats</button>
+      <button data-pf='{"settings":{"caustics":0}}'>no caustics</button>
+    </div>
+    <div class="seg" data-group="foam">
+      <button class="on" data-pf='{"settings":{"foam":1}}'>foam</button>
+      <button data-pf='{"settings":{"foam":0}}'>no foam</button>
+    </div>
+    <ul class="facts">
+      <li><b>Caustics</b>: the water is seen from the light, each point's ray is refracted onto the floor, and the
+        refracted grid is drawn with brightness = old area / new area (Evan Wallace's WebGL Water). Photon splats
+        (Wyman &amp; Davis 2006) as the baseline. +0.8 ms on the Deck.</li>
+      <li><b>Foam</b>: a foam amount per particle, from trapped air and speed (simplified from Ihmsen et al. 2012),
+        drawn only at the free surface, fading in two seconds.</li>
+    </ul>
+  </div>
+  <div class="demo" data-params="n=32768&scene=fountain&yaw=0.6&pitch=0.45&dist=3.0" data-fallback="talk/scene-fountain.jpg">
+    <span class="stats"></span>
+  </div>
+</section>
+
+<!-- 14 ─────────────────────────────────────────────── next -->
+<section class="slide" id="s-next">
+  <div class="text wide">
+    <p class="kicker">Next</p>
+    <h2>From a revival to research</h2>
+    <ul class="roadmap">
+      <li><b>Screen-space filters against a ground truth</b>: the density-grid surface as reference; depth and
+        normal error, silhouettes, temporal flicker and cost across resolutions</li>
+      <li><b>A fluid budget for a handheld in the browser</b>: cost <em>and</em> fluid quality on the Deck for PBF
+        variants and the hybrids</li>
+      <li><b>The thesis</b>, finished: methods, implementation, measurements</li>
+      <li>A <b>three.js library</b> with the practical subset; maybe snow, sand and goo with MPM</li>
+    </ul>
+    <p class="small">Draft. 2012 code: <code>bwasty/particle-fluids</code>; the 2026 source follows with the finished thesis.
+      Open the <a href="./demo.html">full-screen demo</a>.</p>
+  </div>
+</section>
+
+</main>
+</body>
+</html>
